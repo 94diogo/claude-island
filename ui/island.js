@@ -43,6 +43,8 @@
   let Z = 1;          // escala (aparência > tamanho); a janela cresce junto no Rust
   let cfg = null;     // config.json
   let usage = null;   // rate_limits da statusline
+  let update = null;  // versão nova disponível
+  let updating = false, showingUpdate = false;
   // canto onde a ilha está: linha (t/m/b) + coluna (l/c/r). A ilha cresce para dentro da tela;
   // no meio das laterais (ml, mr) ela cresce para cima e para baixo a partir do centro.
   let anchor = 'tc';
@@ -376,6 +378,14 @@
       $('[data-notice-where]').textContent = base(notice.cwd);
       return show('notice');
     }
+    // versão nova: aviso fica até o clique (que instala)
+    if (update) {
+      showingUpdate = true;
+      $('[data-notice]').textContent = updating ? 'Atualizando…' : `Versão ${update} disponível`;
+      $('[data-notice-where]').textContent = updating ? '' : 'clique para atualizar';
+      return show('notice');
+    }
+    showingUpdate = false;
     // parada, com o mouse em cima: mostra o uso do plano
     const ws = usageWindows();
     if (hovering && ws.length) {
@@ -413,7 +423,15 @@
   }
   $('[data-allow]').addEventListener('click', () => decide(true));
   $('[data-deny]').addEventListener('click', () => decide(false));
-  $('.l-notice').addEventListener('click', () => { notice = null; render(); });
+  $('.l-notice').addEventListener('click', () => {
+    if (showingUpdate && !notice) {
+      if (updating) return;
+      updating = true; render();
+      invoke('install_update').catch(e => { updating = false; log('atualizacao: ' + e); update = null; render(); });
+      return;
+    }
+    notice = null; render();
+  });
   $('.l-done').addEventListener('click', () => { done = null; render(); });
   $('.l-working').addEventListener('click', () => { pinned = true; render(); });
   $('.l-expanded').addEventListener('click', () => { pinned = false; hovering = false; render(); });
@@ -492,7 +510,8 @@
     listen('island-meeting', e => document.body.classList.toggle('meeting', !!e.payload));
     listen('island-config', e => applyCfg(e.payload));
     listen('island-usage', e => { usage = e.payload; render(); });
-    invoke('get_config').then(r => { usage = r.uso && r.uso.rate_limits ? r.uso : null; applyCfg(r.cfg); }).catch(() => {});
+    listen('island-update', e => { update = e.payload; render(); });
+    invoke('get_config').then(r => { usage = r.uso && r.uso.rate_limits ? r.uso : null; update = r.atualizacao || null; applyCfg(r.cfg); }).catch(() => {});
     invoke('get_anchor').then(setAnchor).catch(() => {});
   } else {
     // fora do Tauri (navegador): hover normal e window.islandEvent para testar

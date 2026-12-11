@@ -5,7 +5,9 @@
   const DEMO = {
     cfg: { ocultar: { navegador: true, teams: true, discord: false, telacheia: false, extras: true },
       dnd: { ligado: true, inicio: '22:00', fim: '08:00', dias: [1, 2, 3, 4, 5] },
-      aparencia: { opacidade: 0.85, escala: 1, compacto: false }, uso: { mostrar: true } },
+      aparencia: { opacidade: 0.85, escala: 1, compacto: false }, uso: { mostrar: true },
+      celular: { ligado: true, servidor: 'https://ntfy.sh', topico: 'ci-3f9a1c7e0b2d4a6f8e1c', resposta: 'ci-x' }, atualizacao: { procurar: true } },
+    versao: '0.10.0',
     grupos: [{ chave: 'navegador', rotulo: 'Reunião no navegador (Meet etc.)' }, { chave: 'teams', rotulo: 'Microsoft Teams' },
       { chave: 'discord', rotulo: 'Discord (chamada de voz)' }, { chave: 'telacheia', rotulo: 'Jogo ou app em tela cheia' },
       { chave: 'extras', rotulo: 'Apps da lista extra' }],
@@ -92,6 +94,7 @@
     else set(el.dataset.k, el.value);
     outputs();
     $('[data-dnd]').classList.toggle('off', !get('dnd.ligado'));
+    showTopic();
     save();
   });
   document.addEventListener('click', e => {
@@ -105,6 +108,32 @@
     save();
   });
   $('[data-extras]').addEventListener('click', () => invoke('open_extras'));
+
+  /* ---------- celular ---------- */
+  function showTopic() {
+    $('[data-topic]').textContent = get('celular.topico') || '';
+    $('[data-phone]').classList.toggle('off', !get('celular.ligado'));
+  }
+  const phoneOut = t => { $('[data-phone-out]').textContent = t; };
+  $('[data-copy]').addEventListener('click', () => {
+    navigator.clipboard.writeText(get('celular.topico') || '').then(() => phoneOut('Tópico copiado.')).catch(() => phoneOut('Não deu para copiar; selecione o texto.'));
+  });
+  $('[data-phone-test]').addEventListener('click', () => {
+    phoneOut('Enviando…');
+    invoke('phone_test').then(() => phoneOut('Enviado. Chegou no celular?')).catch(e => phoneOut('Não enviou: ' + e));
+  });
+  $('[data-phone-new]').addEventListener('click', () => {
+    invoke('phone_new_topics').then(c => { if (c) { cfg = c; fill(); showTopic(); phoneOut('Tópico novo. Assine ele no app e apague o antigo.'); } });
+  });
+
+  /* ---------- atualização ---------- */
+  $('[data-update-check]').addEventListener('click', () => {
+    const out = $('[data-update-out]');
+    out.textContent = 'Procurando…';
+    invoke('check_update')
+      .then(v => { out.textContent = v ? `Versão ${v} disponível: clique no aviso da ilha para instalar.` : 'Você já está na versão mais nova.'; })
+      .catch(e => { out.textContent = 'Não deu para procurar agora: ' + String(e).split('\n')[0]; });
+  });
   $('[data-hooks]').addEventListener('click', () => {
     const out = $('[data-hooks-out]');
     out.textContent = 'Ligando…';
@@ -147,6 +176,8 @@
     // no Mac a tela cheia ainda não é detectada: não mostra a opção
     build(r.plataforma === 'macos' ? r.grupos.filter(g => g.chave !== 'telacheia') : r.grupos);
     fill();
+    showTopic();
+    if (r.versao) $('[data-update-out]').textContent = 'Versão instalada: ' + r.versao + (r.atualizacao ? '. Nova: ' + r.atualizacao : '');
     renderUsage(r.uso);
   });
   listen('island-usage', e => renderUsage(e.payload));

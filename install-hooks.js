@@ -19,7 +19,7 @@ const EVENTS = {
   PreToolUse: { matcher: '*' },
   PostToolUse: { matcher: '*' },
   PostToolUseFailure: { matcher: '*' },
-  PermissionRequest: { matcher: '*', timeout: 40 },
+  PermissionRequest: { matcher: '*', timeout: 150 },
   Notification: {},
   Stop: {},
   StopFailure: {},

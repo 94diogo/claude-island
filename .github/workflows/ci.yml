@@ -1,6 +1,7 @@
 name: CI
 
-# Compila nos três sistemas a cada push e pull request. Mudanças só no site ou em
+# Compila nos três sistemas a cada push e pull request, sem os arquivos de atualização
+# (que pedem a chave de assinatura, guardada só para o release). Mudanças só no site ou em
 # documentação não disparam o build.
 on:
   push:
@@ -20,11 +21,11 @@ jobs:
       matrix:
         include:
           - platform: windows-latest
-            args: '--bundles nsis'
+            args: '--bundles nsis --config src-tauri/tauri.ci.conf.json'
           - platform: macos-latest
-            args: '--target aarch64-apple-darwin --bundles app'
+            args: '--target aarch64-apple-darwin --bundles app --config src-tauri/tauri.ci.conf.json'
           - platform: ubuntu-22.04
-            args: '--bundles deb'
+            args: '--bundles deb --config src-tauri/tauri.ci.conf.json'
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4

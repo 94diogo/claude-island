@@ -69,6 +69,41 @@
   </section>
 
   <section>
+    <h2>Celular</h2>
+    <label class="row">
+      <span>Aprovar pelo celular<small>Pedidos de permissão chegam no app ntfy com Permitir e Negar</small></span>
+      <input type="checkbox" class="switch" data-k="celular.ligado">
+    </label>
+    <div class="phone" data-phone>
+      <ol class="how">
+        <li>Instale o app <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> no celular (Android ou iPhone).</li>
+        <li>No app, toque em "+" e assine este tópico:</li>
+      </ol>
+      <div class="topic"><code data-topic></code><button class="mini" data-copy type="button">Copiar</button></div>
+      <p class="hint">Quem souber o nome do tópico vê os seus pedidos. Não compartilhe. Se vazar, gere outro.</p>
+      <div class="btns">
+        <button class="link" data-phone-test type="button">Enviar teste</button>
+        <button class="link" data-phone-new type="button">Gerar tópico novo</button>
+      </div>
+      <label class="row field">
+        <span>Servidor<small>Troque só se usar um ntfy próprio</small></span>
+        <input type="url" data-k="celular.servidor" spellcheck="false">
+      </label>
+      <p class="hint" data-phone-out></p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Atualização</h2>
+    <label class="row">
+      <span>Procurar versões novas<small>Ao abrir e a cada 6 horas. A ilha avisa e você escolhe quando instalar</small></span>
+      <input type="checkbox" class="switch" data-k="atualizacao.procurar">
+    </label>
+    <button class="link" data-update-check type="button">Procurar agora</button>
+    <p class="hint" data-update-out></p>
+  </section>
+
+  <section>
     <h2>Uso do plano</h2>
     <label class="row">
       <span>Mostrar na ilha<small>Na ilha aberta e ao passar o mouse com ela parada</small></span>

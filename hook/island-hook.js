@@ -61,7 +61,8 @@ process.stdin.on('end', () => {
   const req = http.request(
     { host: '127.0.0.1', port: PORT, path: '/event', method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(raw) },
-      timeout: waits ? 35000 : 800 },
+      // pedido de permissão: a ilha espera até 120 s quando o celular está ligado
+      timeout: waits ? 130000 : 800 },
     res => {
       let out = '';
       res.setEncoding('utf8');

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.0] - 2026-12-11
+
+### Adicionado
+- Aprovar pelo celular: com "Aprovar pelo celular" ligado, cada pedido de permissão chega no app ntfy com os botões Permitir e Negar. Os tópicos são nomes sorteados e cada pedido leva um código de uso único. Com o celular ligado, a ilha espera até 2 minutos pela resposta.
+- Atualização automática: a ilha procura versão nova ao abrir e a cada 6 horas, avisa "Versão X disponível" e instala com um clique. Os instaladores são assinados no GitHub Actions. No Linux vale para o AppImage; o .deb segue pelo apt ou baixando de novo.
+
 ## [0.9.0] - 2026-11-24
 
 ### Adicionado

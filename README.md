@@ -57,13 +57,25 @@ Os builds de Mac e Linux saem do GitHub Actions a cada versão. O autor testa no
 
 ## Configurar
 
-Clique no ícone da ilha na bandeja (no Mac, na barra de menus). A janela tem cinco partes, e tudo vale na hora:
+Clique no ícone da ilha na bandeja (no Mac, na barra de menus). A janela tem sete partes, e tudo vale na hora:
 
 - "Esconder a ilha quando" tem um interruptor para cada app de chamada, para o Discord, para tela cheia e para uma lista extra de apps.
 - "Não perturbe" recebe o horário e os dias da semana.
 - "Aparência" muda a opacidade, o tamanho (de 80% a 140%) e liga o modo compacto.
 - "Sistema" liga o "Abrir com o sistema" e tem um botão para ligar os hooks do Claude Code de novo.
+- "Celular" manda os pedidos de permissão para o app [ntfy](https://ntfy.sh), com Permitir e Negar (veja abaixo).
+- "Atualização" procura versões novas ao abrir e a cada 6 horas. A ilha avisa "Versão X disponível" e um clique instala e reinicia. No Linux isso vale para o AppImage.
 - "Uso do plano" liga ou desliga os números na ilha e mostra os valores atuais.
+
+### Aprovar pelo celular
+
+1. Instale o app ntfy (Android ou iPhone).
+2. Nas configurações, ligue "Aprovar pelo celular", copie o tópico e assine ele no app.
+3. Toque em "Enviar teste" para conferir.
+
+A partir daí, cada pedido de permissão chega no celular com o comando e a pasta, e os botões Permitir e Negar respondem para o PC pelo próprio ntfy, sem abrir porta no seu roteador. Com o celular ligado, a ilha espera até 2 minutos pela resposta antes de devolver o pedido ao terminal.
+
+O tópico é um nome sorteado, e cada pedido leva um código de uso único: uma resposta velha ou inventada não aprova nada. Mesmo assim, quem souber o nome do tópico lê os comandos que o Claude pede para rodar, e eles passam pelo servidor do ntfy.sh. Se o tópico vazar, use "Gerar tópico novo". Para não passar por servidor de terceiros, rode um ntfy próprio e troque o endereço em "Servidor".
 
 As escolhas ficam em `config.json`, na pasta de configuração do app (`%APPDATA%\dev.local.claude-island` no Windows, `~/Library/Application Support/dev.local.claude-island` no Mac, `~/.config/dev.local.claude-island` no Linux). "Voltar ao topo", no menu do botão direito, põe a ilha de volta no topo central.
 

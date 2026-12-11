@@ -18,10 +18,14 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition,
 use tauri_plugin_autostart::ManagerExt;
 use tiny_http::{Header, Method, Response, Server};
 
+mod phone;
 mod plat;
+mod update;
 
 const PORT: u16 = 47821;
 const PERM_WAIT: Duration = Duration::from_secs(30);
+/// Com o celular ligado, espera mais: dá tempo de pegar o telefone.
+const PERM_WAIT_PHONE: Duration = Duration::from_secs(120);
 /// Maior corpo aceito (1 MB); eventos reais têm poucos KB.
 const MAX_BODY: usize = 1 << 20;
 /// Tamanho lógico da janela (igual ao tauri.conf.json) e margem da ilha até a borda.
@@ -33,8 +37,8 @@ const PAD: f64 = 8.0;
 const ANCHORS: [&str; 8] = ["tl", "tc", "tr", "ml", "mr", "bl", "bc", "br"];
 
 #[derive(Default)]
-struct Shared {
-    pending: Mutex<HashMap<u64, mpsc::Sender<bool>>>,
+pub(crate) struct Shared {
+    pub(crate) pending: Mutex<HashMap<u64, mpsc::Sender<bool>>>,
     next_id: Mutex<u64>,
     /// Retângulo clicável da ilha, em px lógicos relativos à janela.
     hit: Mutex<(f64, f64, f64, f64)>,
@@ -46,9 +50,13 @@ struct Shared {
     /// Em reunião (microfone em uso): a ilha some e não pega o mouse.
     hidden: AtomicBool,
     /// Configurações (config.json): ocultar, não perturbe, aparência, uso.
-    cfg: Mutex<Value>,
+    pub(crate) cfg: Mutex<Value>,
     /// Último uso do plano recebido da statusline (rate_limits do Claude Code).
     usage: Mutex<Value>,
+    /// Código de uso único de cada pedido mandado ao celular (id -> código).
+    pub(crate) nonces: Mutex<HashMap<u64, String>>,
+    /// Versão nova encontrada pelo updater, se houver.
+    pub(crate) update: Mutex<Option<String>>,
 }
 
 /// Escala da ilha (aparência > tamanho), entre 0,8 e 1,4.
@@ -98,7 +106,9 @@ fn default_cfg() -> Value {
         "dnd": { "ligado": false, "inicio": "22:00", "fim": "08:00", "dias": [0, 1, 2, 3, 4, 5, 6] },
         "aparencia": { "opacidade": 1.0, "escala": 1.0, "compacto": false },
         "uso": { "mostrar": true },
-        "sistema": { "abrir_com_sistema": false }
+        "sistema": { "abrir_com_sistema": false },
+        "atualizacao": { "procurar": true },
+        "celular": { "ligado": false, "servidor": "https://ntfy.sh", "topico": "", "resposta": "" }
     })
 }
 
@@ -133,6 +143,9 @@ fn load_cfg(app: &AppHandle) -> Value {
         save_cfg(app, &cfg);
         let _ = std::fs::remove_file(old);
     }
+    if phone::ensure_topics(&mut cfg) {
+        save_cfg(app, &cfg);
+    }
     cfg
 }
 
@@ -158,6 +171,8 @@ fn get_config(app: AppHandle, state: tauri::State<Arc<Shared>>) -> Value {
         "grupos": grupos,
         "uso": state.usage.lock().unwrap().clone(),
         "plataforma": std::env::consts::OS,
+        "versao": app.package_info().version.to_string(),
+        "atualizacao": state.update.lock().unwrap().clone(),
     })
 }
 
@@ -239,6 +254,24 @@ fn first_run_hooks(app: &AppHandle) {
         }
         Err(e) => write_log(&format!("[hooks] falhou na primeira abertura: {e}")),
     }
+}
+
+#[tauri::command]
+fn phone_test(state: tauri::State<Arc<Shared>>) -> Result<(), String> {
+    let cfg = state.cfg.lock().unwrap().clone();
+    phone::send_test(&cfg)
+}
+
+/// Sorteia tópicos novos, grava e devolve a config (a janela mostra o tópico novo).
+#[tauri::command]
+fn phone_new_topics(app: AppHandle, state: tauri::State<Arc<Shared>>) -> Value {
+    let mut cfg = state.cfg.lock().unwrap().clone();
+    phone::new_topics(&mut cfg);
+    *state.cfg.lock().unwrap() = cfg.clone();
+    save_cfg(&app, &cfg);
+    let _ = app.emit("island-config", cfg.clone());
+    write_log("[celular] tópicos novos");
+    cfg
 }
 
 #[tauri::command]
@@ -485,11 +518,20 @@ fn serve(app: tauri::AppHandle, shared: Arc<Shared>, server: Server) {
             };
             let (tx, rx) = mpsc::channel();
             shared.pending.lock().unwrap().insert(id, tx);
+            let cfg = shared.cfg.lock().unwrap().clone();
+            let to_phone = cfg["celular"]["ligado"].as_bool().unwrap_or(false);
+            if to_phone {
+                let code = phone::random_hex(8);
+                shared.nonces.lock().unwrap().insert(id, code.clone());
+                let (title, detail, pasta) = phone::describe(&v);
+                thread::spawn(move || phone::notify_permission(&cfg, id, &code, &title, &detail, &pasta));
+            }
             v["island_id"] = id.into();
             let _ = app.emit("island-event", v);
 
-            let answer = rx.recv_timeout(PERM_WAIT);
+            let answer = rx.recv_timeout(if to_phone { PERM_WAIT_PHONE } else { PERM_WAIT });
             shared.pending.lock().unwrap().remove(&id);
+            shared.nonces.lock().unwrap().remove(&id);
             match answer {
                 Ok(allow) => {
                     let decision = if allow {
@@ -707,7 +749,8 @@ fn main() {
     tauri::Builder::default()
         .manage(shared.clone())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
-        .invoke_handler(tauri::generate_handler![decide, set_hit_rect, log, get_anchor, drag_start, drag_end, get_config, set_config, open_extras, install_hooks])
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![decide, set_hit_rect, log, get_anchor, drag_start, drag_end, get_config, set_config, open_extras, install_hooks, phone_test, phone_new_topics, update::check_update, update::install_update])
         .setup(move |app| {
             let win = app.get_webview_window("main").expect("janela main");
 
@@ -777,6 +820,10 @@ fn main() {
             thread::spawn(move || serve(handle, s1, server));
             let (s3, w3) = (shared.clone(), win.clone());
             thread::spawn(move || meeting_loop(w3, s3));
+            let (s4, h4) = (shared.clone(), app.handle().clone());
+            thread::spawn(move || phone::listen_loop(h4, s4));
+            let (s5, h5) = (shared.clone(), app.handle().clone());
+            thread::spawn(move || update::check_loop(h5, s5));
             let s2 = shared.clone();
             thread::spawn(move || hit_loop(win, s2));
             Ok(())
