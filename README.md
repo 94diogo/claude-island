@@ -12,7 +12,12 @@ Uma pílula sempre no topo da tela, no Windows, no Mac e no Linux, que mostra o 
 
 - Enquanto o Claude trabalha, a pílula mostra a ferramenta e o argumento (`Bash cargo build`, `Edit island.css`) e um relógio.
 - Com o mouse parado meio segundo em cima, ou com um clique, ela abre e mostra os últimos passos. Com várias sessões ao mesmo tempo, mostra uma linha por projeto.
-- Pedidos de permissão chegam na ilha. Se ninguém clicar em 30 s, o pedido volta para o terminal como sempre.
+- Pedidos de permissão chegam na ilha com Negar, Permitir e, quando o Claude Code sugere uma regra, Sempre (grava a regra no `.claude/settings.local.json` do projeto). Se ninguém clicar em 30 s, o pedido volta para o terminal como sempre.
+- Perguntas do Claude (AskUserQuestion) aparecem com as opções como botões; "Responder no terminal" devolve a pergunta ao terminal.
+- A cor diz o estado, com as cores da logo: areia enquanto trabalha, brasa quando precisa de você, laguna quando termina.
+- Cada edição mostra as linhas mudadas (+N −M), e o aviso de pronto tem um botão que traz o terminal da sessão para a frente (Windows).
+- Com a ilha parada, passar o mouse abre a tela inicial: tarefas concluídas hoje, uso do plano e um timer de foco de 25 minutos.
+- Arraste um arquivo até a ilha: ela copia o caminho e traz o terminal da sessão para a frente, para você colar no Claude.
 - Quando termina, aparece um ✓ com o tempo total. Quando ele está esperando você, aparece um aviso.
 - O uso do plano (janela de 5 horas e semana, com o horário em que cada uma zera) aparece para quem tem Pro, Max ou Ultra.
 - Dá para arrastar e soltar em qualquer canto ou no meio de uma lateral, e ela encaixa. Nas laterais ela fica em pé.

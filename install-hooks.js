@@ -50,6 +50,8 @@ if (!uninstall) {
     if (opt.matcher) group.matcher = opt.matcher;
     (settings.hooks[ev] = settings.hooks[ev] || []).push(group);
   }
+  // AskUserQuestion: hook síncrono que espera a resposta escolhida na ilha
+  settings.hooks.PreToolUse.push({ matcher: 'AskUserQuestion', hooks: [{ type: 'command', command: command + ' --ask', timeout: 150 }] });
 }
 
 // Statusline: manda o uso do plano (rate_limits) para a ilha. Só liga se não houver outra.

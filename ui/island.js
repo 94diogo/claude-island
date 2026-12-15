@@ -33,6 +33,10 @@
     info:    { w: 280, h: 30, r: 15 },
   };
   SIZES.info = { w: 320, h: 38, r: 19 };
+  SIZES.home = { w: 380, h: 156, r: 28 };
+  SIZES.focus = { w: 156, h: 34, r: 17 };
+  SIZES.file = { w: 400, h: 128, r: 26 };
+  COMPACT.focus = { w: 120, h: 30, r: 15 };
   // no meio das laterais (ml, mr): pílula em pé; cartões (aberta, permissão, aviso) seguem horizontais
   const VERTICAL = {
     idle:    { w: 22, h: 44,  r: 11 },
@@ -45,6 +49,7 @@
   let usage = null;   // rate_limits da statusline
   let update = null;  // versão nova disponível
   let updating = false, showingUpdate = false;
+  let platform = '';  // windows / macos / linux (só o Windows sabe trazer o terminal para a frente)
   // canto onde a ilha está: linha (t/m/b) + coluna (l/c/r). A ilha cresce para dentro da tela;
   // no meio das laterais (ml, mr) ela cresce para cima e para baixo a partir do centro.
   let anchor = 'tc';
@@ -115,6 +120,17 @@
   let hovering = false;
   let pinned = false;         // clique na ilha trabalhando: fica aberta até outro clique
   let flash = null;           // aviso de tarefa agendada: { kind, title, meta }
+  let asks = [];              // AskUserQuestion esperando resposta: { id, session, input, cwd, idx, answers, picked }
+  let file = null;            // arquivo solto na ilha: { paths, phase: 'over'|'ready'|'sent', msg }
+  let focus = null;           // timer de foco: { end, paused (ms restantes) }
+  const FOCUS_MS = 25 * 60 * 1000;
+  // tarefas concluídas hoje (guardadas no navegador da ilha, zeram à meia-noite)
+  const todayKey = () => new Date().toDateString();
+  let tasks = (() => { try { const t = JSON.parse(localStorage.getItem('ci-tasks') || '{}'); return t.d === todayKey() ? t.n : 0; } catch { return 0; } })();
+  function addTask() {
+    tasks += 1;
+    try { localStorage.setItem('ci-tasks', JSON.stringify({ d: todayKey(), n: tasks })); } catch {}
+  }
   let flashTimer = 0;
 
   const TASK_ICONS = {
@@ -146,8 +162,18 @@
     }
   }
 
+  // +linhas / −linhas de uma edição, contadas pelo texto que o Claude manda trocar
+  const lines = t => (typeof t === 'string' && t.length ? t.split('\n').length : 0);
+  function diffOf(tool, input = {}) {
+    if (tool === 'Edit') return { a: lines(input.new_string), r: lines(input.old_string) };
+    if (tool === 'MultiEdit') return (input.edits || []).reduce((d, e) => ({ a: d.a + lines(e.new_string), r: d.r + lines(e.old_string) }), { a: 0, r: 0 });
+    if (tool === 'Write') return { a: lines(input.content), r: 0 };
+    return null;
+  }
+  const fmtDiff = d => (d && (d.a || d.r) ? `+${d.a} −${d.r}` : '');
+
   function session(id, cwd) {
-    if (!sessions.has(id)) sessions.set(id, { cwd: '', tool: '', arg: '', steps: [], start: 0, working: false, seen: 0 });
+    if (!sessions.has(id)) sessions.set(id, { cwd: '', tool: '', arg: '', steps: [], start: 0, working: false, seen: 0, n: 0, add: 0, del: 0, pid: 0 });
     const s = sessions.get(id);
     if (cwd) s.cwd = cwd;
     s.seen = performance.now();
@@ -158,9 +184,10 @@
     log(`evento ${e.hook_event_name}`);
     const sid = e.session_id || 'local';
     const s = session(sid, e.cwd);
+    if (e.island_ppid) s.pid = e.island_ppid;
     switch (e.hook_event_name) {
       case 'UserPromptSubmit':
-        Object.assign(s, { working: true, start: performance.now(), tool: 'Pensando', arg: '', steps: [] });
+        Object.assign(s, { working: true, start: performance.now(), tool: 'Pensando', arg: '', steps: [], n: 0, add: 0, del: 0 });
         perms = perms.filter(p => p.session !== sid);
         if (notice?.session === sid) notice = null;
         done = null;
@@ -170,10 +197,17 @@
         }
         break;
       case 'PreToolUse': {
-        if (!s.working) Object.assign(s, { working: true, start: performance.now(), steps: [] });
+        if (e.island_ask && e.island_id != null) {
+          asks.push({ id: e.island_id, session: sid, input: e.tool_input || {}, cwd: s.cwd, idx: 0, answers: {}, picked: new Set() });
+          break;
+        }
+        if (!s.working) Object.assign(s, { working: true, start: performance.now(), steps: [], n: 0, add: 0, del: 0 });
         s.tool = shortTool(e.tool_name);
         s.arg = summarize(e.tool_name, e.tool_input);
-        s.steps.push({ tool: s.tool, arg: s.arg, st: 'run' });
+        const d = diffOf(e.tool_name, e.tool_input);
+        s.n += 1;
+        if (d) { s.add += d.a; s.del += d.r; }
+        s.steps.push({ tool: s.tool, arg: s.arg, st: 'run', diff: fmtDiff(d) });
         s.steps = s.steps.slice(-3);
         break;
       }
@@ -185,7 +219,8 @@
         break;
       }
       case 'PermissionRequest':
-        if (e.island_id != null) perms.push({ id: e.island_id, session: sid, tool: e.tool_name, input: e.tool_input || {}, cwd: s.cwd });
+        if (e.island_id != null) perms.push({ id: e.island_id, session: sid, tool: e.tool_name, input: e.tool_input || {}, cwd: s.cwd,
+          canAlways: Array.isArray(e.permission_suggestions) && e.permission_suggestions.length > 0 });
         break;
       case 'Notification': {
         const type = e.notification_type;
@@ -207,16 +242,18 @@
         if (s.working && s.scheduled) {
           showFlash('done', s.scheduled.title, fmtElapsed(performance.now() - s.start), 6000);
         } else if (s.working) {
-          done = { elapsed: fmtElapsed(performance.now() - s.start) };
+          done = { elapsed: fmtElapsed(performance.now() - s.start), pid: s.pid };
           clearTimeout(doneTimer);
-          doneTimer = setTimeout(() => { done = null; render(); }, 3200);
+          doneTimer = setTimeout(() => { done = null; render(); }, 6000);
         }
+        if (s.working) addTask();
         s.working = false;
         perms = perms.filter(p => p.session !== sid);
         break;
       case 'SessionEnd':
         sessions.delete(sid);
         perms = perms.filter(p => p.session !== sid);
+        asks = asks.filter(q => q.session !== sid);
         if (notice?.session === sid) notice = null;
         break;
     }
@@ -311,6 +348,7 @@
       else { mark.className = step.st === 'ok' ? 'st-ok' : 'st-fail'; mark.textContent = step.st === 'ok' ? '✓' : '✕'; }
       const tool = document.createElement('span'); tool.className = 'tool'; tool.textContent = step.tool;
       const arg = document.createElement('span'); arg.textContent = step.arg;
+      if (step.diff) { const d = document.createElement('i'); d.className = 'diff'; d.textContent = step.diff; arg.append(' ', d); }
       li.append(mark, tool, arg);
       return li;
     }));
@@ -333,11 +371,117 @@
     pre.className = 'p';
     pre.textContent = shell ? '$' : shortTool(p.tool);
     $('[data-perm-cmd]').replaceChildren(pre, document.createTextNode(String(body || '').slice(0, 300)));
+    $('[data-always]').hidden = !p.canAlways;
+  }
+
+  /* ---------- pergunta do Claude (AskUserQuestion) ---------- */
+  function renderQuestion(q) {
+    const qs = q.input.questions || [];
+    const cur = qs[q.idx] || {};
+    $('[data-q-title]').textContent = cur.header || 'Claude pergunta';
+    $('[data-q-where]').textContent = (qs.length > 1 ? `${q.idx + 1}/${qs.length} · ` : '') + base(q.cwd);
+    $('[data-q-text]').textContent = cur.question || '';
+    const multi = !!cur.multiSelect;
+    $('[data-q-opts]').replaceChildren(...(cur.options || []).map(o => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'opt' + (q.picked.has(o.label) ? ' on' : '');
+      b.textContent = o.label;
+      if (o.description) b.title = o.description;
+      b.addEventListener('click', () => pick(q, o.label, multi));
+      return b;
+    }));
+    $('[data-q-send]').hidden = !multi;
+  }
+  function pick(q, label, multi) {
+    const cur = (q.input.questions || [])[q.idx] || {};
+    if (multi) {
+      q.picked.has(label) ? q.picked.delete(label) : q.picked.add(label);
+      renderQuestion(q);
+      return;
+    }
+    q.answers[cur.question] = label;
+    nextQuestion(q);
+  }
+  function nextQuestion(q) {
+    const qs = q.input.questions || [];
+    q.idx += 1;
+    q.picked = new Set();
+    if (q.idx < qs.length) { shownKey = ''; return render(); }
+    asks.shift();
+    invoke('answer', { id: q.id, answers: q.answers }).catch(() => {});
+    render();
+  }
+
+  /* ---------- tela inicial: mostradores ---------- */
+  const two = n => String(n).padStart(2, '0');
+  const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return two(Math.floor(s / 60)) + ':' + two(s % 60); };
+  const focusLeft = () => !focus ? FOCUS_MS : focus.paused != null ? focus.paused : focus.end - Date.now();
+  function setRing(el, p) { if (el) el.style.setProperty('--p', Math.max(0, Math.min(100, p))); }
+  function renderHome() {
+    const now = new Date();
+    $('[data-h-date]').textContent = now.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+    $('[data-h-time]').textContent = two(now.getHours()) + ':' + two(now.getMinutes());
+    $('[data-h-tasks]').textContent = tasks;
+    const act = workingSessions().length;
+    $('[data-h-active]').textContent = act ? `${act} trabalhando` : 'nenhuma agora';
+    setRing($('[data-dial="claude"] .ring-svg'), Math.min(100, tasks * 10));
+    const w = usageWindows().find(x => x.label === '5h');
+    $('[data-h-plan]').textContent = w ? w.pct + '%' : '—';
+    $('[data-h-plan-reset]').textContent = w && w.reset ? 'volta ' + fmtReset(w.reset) : 'sem dados';
+    $('[data-dial="plano"]').classList.toggle('hot', !!w && w.pct >= 80);
+    setRing($('[data-dial="plano"] .ring-svg'), w ? w.pct : 0);
+    renderFocus();
+  }
+  function renderFocus() {
+    const left = focusLeft();
+    const txt = mmss(left);
+    const pct = focus ? (left / FOCUS_MS) * 100 : 100;
+    $('[data-h-focus]').textContent = txt;
+    $('[data-h-focus-st]').textContent = !focus ? 'começar' : focus.paused != null ? 'pausado · parar' : 'pausar · parar';
+    setRing($('[data-dial="foco"] .ring-svg'), pct);
+    $('[data-focus-left]').textContent = txt;
+    setRing($('.l-focus .ring-svg'), pct);
+  }
+  function tickFocus() {
+    if (!focus) return;
+    if (focus.paused == null && focus.end - Date.now() <= 0) {
+      focus = null;
+      notice = { session: null, text: 'Foco de 25 min terminou', cwd: '', tone: 'ok' };
+      render();
+      return;
+    }
+    renderFocus();
+  }
+
+  /* ---------- arquivo solto na ilha ---------- */
+  function renderFile() {
+    const n = file.paths.length;
+    $('[data-f-name]').textContent = n > 1 ? `${n} arquivos` : base(file.paths[0]);
+    const paste = platform === 'macos' ? 'Cmd+V' : 'Ctrl+V';
+    $('[data-f-msg]').textContent = file.msg
+      || (file.phase === 'over' ? 'Solte para mandar ao Claude.'
+        : platform === 'windows' ? `Copio o caminho e abro o terminal da sessão. Depois é só colar (${paste}).`
+        : `Copio o caminho. Depois é só colar no Claude (${paste}).`);
+    $('.l-file .actions').hidden = file.phase !== 'ready';
+  }
+  function sessionPid() {
+    const s = focusSession() || [...sessions.values()].sort((a, b) => b.seen - a.seen)[0];
+    return s ? s.pid : 0;
   }
 
   let current = null;
   function render() {
+    island.dataset.tone = notice?.tone || '';
     if (perms.length) { renderPerm(perms[0]); return show('permission'); }
+    if (asks.length) {
+      renderQuestion(asks[0]);
+      const layer = $('.l-question');
+      let h = 0;
+      for (const el of layer.children) if (el.offsetParent) h = Math.max(h, el.offsetTop + el.offsetHeight);
+      return show('question', { w: 420, h: Math.max(140, h + 14), r: 26 });
+    }
+    if (file) { renderFile(); return show('file'); }
     const s = focusSession();
     current = s;
     if (flash) {
@@ -353,12 +497,14 @@
       const list = workingSessions();
       const many = list.length > 1;
       setLabel(s.tool, s.arg);
+      $('[data-diff]').textContent = fmtDiff({ a: s.add, r: s.del });
       const cnt = $('[data-count]');
       cnt.hidden = !many;
       cnt.textContent = list.length;
       const where = s.cwd ? `${base(s.cwd)} · ${s.cwd}` : '';
+      const stats = [s.n ? `${s.n} passos` : '', fmtDiff({ a: s.add, r: s.del })].filter(Boolean).join(' · ');
       $('[data-meta]').textContent = many ? `${list.length} sessões trabalhando`
-        : s.scheduled ? `Tarefa agendada: ${s.scheduled.title}` : where;
+        : s.scheduled ? `Tarefa agendada: ${s.scheduled.title}` : [stats, where].filter(Boolean).join(' · ');
       island.classList.toggle('many', many);
       if (many) renderSessions(list.slice(0, 5)); else renderSteps(s);
       renderUsage();
@@ -372,7 +518,12 @@
       return show('expanded', { w: 400, h, r: 28 });
     }
     pinned = false;
-    if (done) { $('[data-done-time]').textContent = done.elapsed; return show('done'); }
+    if (done) {
+      $('[data-done-time]').textContent = done.elapsed;
+      const canTerm = platform === 'windows' && !!done.pid;
+      $('[data-open-term]').hidden = !canTerm;
+      return show('done', canTerm ? { w: 300, h: 38, r: 19 } : undefined);
+    }
     if (notice) {
       $('[data-notice]').textContent = notice.text;
       $('[data-notice-where]').textContent = base(notice.cwd);
@@ -386,13 +537,9 @@
       return show('notice');
     }
     showingUpdate = false;
-    // parada, com o mouse em cima: mostra o uso do plano
-    const ws = usageWindows();
-    if (hovering && ws.length) {
-      $('[data-info]').textContent = ws.map(w => `${w.label} ${w.pct}%`).join(' · ');
-      $('[data-info-reset]').textContent = ws[0].reset ? 'volta ' + fmtReset(ws[0].reset) : '';
-      return show('info');
-    }
+    // parada, com o mouse em cima: tela inicial com os mostradores
+    if (hovering) { renderHome(); return show('home'); }
+    if (focus) { renderFocus(); return show('focus'); }
     show('idle');
   }
 
@@ -413,16 +560,60 @@
     });
   }
   setInterval(tickTimer, 250);
+  setInterval(() => { tickFocus(); if (shown === 'home') renderHome(); }, 1000);
 
   /* ---------- interação ---------- */
-  function decide(allow) {
+  function decide(allow, always = false) {
     const p = perms.shift();
     if (!p) return;
-    invoke('decide', { id: p.id, allow }).catch(() => {});
+    invoke('decide', { id: p.id, allow, always }).catch(() => {});
     render();
   }
   $('[data-allow]').addEventListener('click', () => decide(true));
   $('[data-deny]').addEventListener('click', () => decide(false));
+  $('[data-always]').addEventListener('click', () => decide(true, true));
+  $('[data-q-skip]').addEventListener('click', () => {
+    const q = asks.shift();
+    if (q) invoke('answer', { id: q.id, answers: null }).catch(() => {});
+    render();
+  });
+  $('[data-q-send]').addEventListener('click', () => {
+    const q = asks[0];
+    if (!q) return;
+    const cur = (q.input.questions || [])[q.idx] || {};
+    q.answers[cur.question] = [...q.picked].join(', ');
+    nextQuestion(q);
+  });
+  $('[data-open-term]').addEventListener('click', e => {
+    e.stopPropagation();
+    if (done?.pid) invoke('focus_terminal', { pid: done.pid }).catch(() => {});
+    done = null; render();
+  });
+  $('[data-dial="foco"]').addEventListener('click', e => {
+    e.stopPropagation();
+    // "parar" é a metade direita do texto de baixo; o resto do mostrador começa/pausa
+    if (focus && e.target.closest('[data-h-focus-st]') && e.offsetX > e.target.offsetWidth / 2) { focus = null; return render(); }
+    if (!focus) focus = { end: Date.now() + FOCUS_MS, paused: null };
+    else if (focus.paused != null) { focus.end = Date.now() + focus.paused; focus.paused = null; }
+    else focus.paused = focus.end - Date.now();
+    renderHome();
+  });
+  $('[data-f-cancel]').addEventListener('click', e => { e.stopPropagation(); file = null; render(); });
+  $('[data-f-copy]').addEventListener('click', e => {
+    e.stopPropagation();
+    if (!file) return;
+    const text = file.paths.map(p => (/\s/.test(p) ? `"${p}"` : p)).join(' ');
+    invoke('copy_text', { text }).then(() => {
+      const pid = sessionPid();
+      const go = platform === 'windows' && pid ? invoke('focus_terminal', { pid }) : Promise.resolve(false);
+      return go.then(ok => {
+        file.phase = 'sent';
+        file.msg = ok ? 'Caminho copiado e terminal na frente: cole com Ctrl+V.' : 'Caminho copiado: cole no Claude.';
+        render();
+        setTimeout(() => { file = null; render(); }, 3500);
+      });
+    }).catch(err => { file.msg = 'Não deu para copiar: ' + err; render(); });
+  });
   $('.l-notice').addEventListener('click', () => {
     if (showingUpdate && !notice) {
       if (updating) return;
@@ -432,6 +623,7 @@
     }
     notice = null; render();
   });
+  $('.l-focus').addEventListener('click', () => { hovering = true; render(); });
   $('.l-done').addEventListener('click', () => { done = null; render(); });
   $('.l-working').addEventListener('click', () => { pinned = true; render(); });
   $('.l-expanded').addEventListener('click', () => { pinned = false; hovering = false; render(); });
@@ -504,14 +696,25 @@
 
   if (T) {
     listen('island-event', e => onEvent(e.payload));
-    listen('island-expire', e => { perms = perms.filter(p => p.id !== e.payload); render(); });
+    listen('island-expire', e => { perms = perms.filter(p => p.id !== e.payload); asks = asks.filter(q => q.id !== e.payload); render(); });
+    try {
+      T.webview.getCurrentWebview().onDragDropEvent(ev => {
+        const p = ev.payload;
+        if (p.type === 'enter') { file = { paths: p.paths || [], phase: 'over' }; island.classList.add('dropping'); }
+        else if (p.type === 'drop') { file = { paths: p.paths || [], phase: 'ready' }; island.classList.remove('dropping'); }
+        else if (p.type === 'leave') { if (file?.phase === 'over') file = null; island.classList.remove('dropping'); }
+        else return;
+        if (file && !file.paths.length) file = null;
+        render();
+      });
+    } catch (err) { log('arrastar arquivo indisponível: ' + err); }
     listen('island-hover', e => setHover(!!e.payload));
     listen('island-anchor', e => setAnchor(e.payload));
     listen('island-meeting', e => document.body.classList.toggle('meeting', !!e.payload));
     listen('island-config', e => applyCfg(e.payload));
     listen('island-usage', e => { usage = e.payload; render(); });
     listen('island-update', e => { update = e.payload; render(); });
-    invoke('get_config').then(r => { usage = r.uso && r.uso.rate_limits ? r.uso : null; update = r.atualizacao || null; applyCfg(r.cfg); }).catch(() => {});
+    invoke('get_config').then(r => { platform = r.plataforma || ''; usage = r.uso && r.uso.rate_limits ? r.uso : null; update = r.atualizacao || null; applyCfg(r.cfg); }).catch(() => {});
     invoke('get_anchor').then(setAnchor).catch(() => {});
   } else {
     // fora do Tauri (navegador): hover normal e window.islandEvent para testar
@@ -521,6 +724,9 @@
     window.islandCfg = applyCfg;
     window.islandAnchor = setAnchor;
     window.islandUsage = u => { usage = u; render(); };
+    window.islandFile = (paths, phase = 'ready') => { file = paths ? { paths, phase } : null; render(); };
+    window.islandHover = on => { hovering = on; render(); };
+    platform = 'windows';
   }
 
   paint();

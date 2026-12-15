@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+  :root { --noite:#1C1916; --areia:#F2E8D8; --brasa:#E0825E; --laguna:#3E9C9A; }
+  * { margin:0; box-sizing:border-box; }
+  body { width:1400px; background:#141210; color:var(--areia); font-family:Geist, system-ui; padding:44px 48px 52px; }
+  h1 { font-size:30px; font-weight:600; letter-spacing:-0.02em; }
+  .sub { color:#a39b8f; margin-top:6px; font-size:15px; }
+  .grid { margin-top:30px; display:grid; grid-template-columns:repeat(4, 1fr); gap:18px; }
+  .card { background:#1c1916; border:1px solid #ffffff12; border-radius:18px; padding:18px 18px 16px; }
+  .stage { height:150px; border-radius:12px; background:#0f0d0c; display:grid; place-items:center; position:relative; overflow:hidden; }
+  .stage svg { width:132px; height:132px; }
+  h2 { font-size:16px; font-weight:600; margin-top:14px; }
+  p { font-size:13px; color:#b9b0a4; margin-top:6px; line-height:1.4; }
+  .mono { font:12px 'Geist Mono', monospace; color:#8d857a; margin-top:8px; }
+  .pill { margin-top:10px; display:flex; align-items:center; gap:8px; height:30px; padding:0 12px 0 8px; border-radius:15px; background:#0b0a09; width:max-content; font-size:12px; }
+  .pill svg { width:22px; height:22px; }
+</style></head>
+<body>
+<h1>Ícone com expressão: o sol da logo ganha olhos</h1>
+<div class="sub">Quadros estáticos de cada estado. Nada animado ainda: a coluna "movimento" descreve o que eu animaria depois da sua aprovação.</div>
+<div class="grid" id="g"></div>
+<script>
+// face: sol (meio círculo brasa) atrás da ilha (pílula areia) com a água (laguna). Os olhos ficam no sol.
+const eyes = {
+  open:   '<circle cx="113" cy="92" r="6.5" fill="#1C1916"/><circle cx="143" cy="92" r="6.5" fill="#1C1916"/>',
+  closed: '<path d="M106 94q7 6 14 0M136 94q7 6 14 0" stroke="#1C1916" stroke-width="4" fill="none" stroke-linecap="round"/>',
+  happy:  '<path d="M106 96q7 -9 14 0M136 96q7 -9 14 0" stroke="#1C1916" stroke-width="4" fill="none" stroke-linecap="round"/>',
+  wide:   '<circle cx="113" cy="90" r="8.5" fill="#1C1916"/><circle cx="143" cy="90" r="8.5" fill="#1C1916"/><circle cx="115" cy="88" r="2.4" fill="#F2E8D8"/><circle cx="145" cy="88" r="2.4" fill="#F2E8D8"/>',
+  side:   '<circle cx="118" cy="92" r="6.5" fill="#1C1916"/><circle cx="148" cy="92" r="6.5" fill="#1C1916"/>',
+  x:      '<path d="M107 86l12 12M119 86l-12 12M137 86l12 12M149 86l-12 12" stroke="#1C1916" stroke-width="4" stroke-linecap="round"/>',
+  mouth:  '<circle cx="113" cy="84" r="6" fill="#1C1916"/><circle cx="143" cy="84" r="6" fill="#1C1916"/><ellipse cx="128" cy="104" rx="11" ry="8" fill="#1C1916"/>',
+};
+function face(e, { sunY = 0, glow = '', drop = '' } = {}) {
+  return `<svg viewBox="0 0 256 256">
+    ${glow ? `<circle cx="128" cy="128" r="110" fill="${glow}" opacity=".16"/>` : ''}
+    <g transform="translate(0 ${sunY})"><path fill="#E0825E" d="M72 120A56 56 0 0 1 184 120Z"/>${eyes[e]}</g>
+    <rect x="40" y="112" width="176" height="44" rx="22" fill="#F2E8D8"/>
+    <rect x="72" y="172" width="112" height="14" rx="7" fill="#3E9C9A"/>${drop}
+  </svg>`;
+}
+const S = [
+  ['Parada', face('closed', { sunY: 10 }), 'O sol meio escondido atrás da ilha, de olhos fechados.', 'Respira: sobe e desce 2 px a cada 4 s. Pisca nunca.'],
+  ['Trabalhando', face('side', { sunY: 0 }), 'Sol em cima, olhos abertos olhando para o texto da ferramenta.', 'Pisca a cada 3 a 6 s (sorteado). Olhos seguem a direção do texto.'],
+  ['Precisa de você', face('wide', { sunY: -8, glow: '#E0825E' }), 'Sol sobe mais, olhos arregalados, brilho brasa.', 'Encolhe 1 quadro (antecipação) e pula com mola. Repete a cada 4 s até a resposta.'],
+  ['Pronto', face('happy', { sunY: -4, glow: '#3E9C9A' }), 'Olhos em arco, como quem sorri. Brilho laguna.', 'Um pulinho com estica e achata (squash) e a água faz uma onda.'],
+  ['Erro', face('x', { sunY: 12 }), 'Olhos em X, sol afunda atrás da ilha.', 'Treme 2 vezes na horizontal e para. Sem repetir.'],
+  ['Foco', face('closed', { sunY: 6, glow: '#3E9C9A' }), 'Olhos fechados, calmo, com o anel do foco em volta.', 'Respiração mais lenta (6 s). Nada mais se mexe.'],
+  ['Arquivo chegando', face('mouth', { sunY: -6 }), 'Boca aberta esperando o arquivo.', 'Quando o arquivo é solto, a boca fecha (engole) e volta ao normal.'],
+  ['Na pílula (16-22 px)', `<div style="display:grid;gap:8px;justify-items:center">
+      <div class="pill">${face('side')}<span>Edit island.css</span></div>
+      <div class="pill">${face('wide', { glow: '#E0825E' })}<span>Quer rodar um comando</span></div>
+      <div class="pill">${face('happy')}<span>Pronto · 1m 42s</span></div></div>`,
+   'Em tamanho pequeno ficam só o sol e os olhos; a ilha e a água somem.', 'O asterisco girando sai; o sol vira o ícone de estado.'],
+];
+document.getElementById('g').innerHTML = S.map(([t, art, desc, mov]) =>
+  `<div class="card"><div class="stage">${art}</div><h2>${t}</h2><p>${desc}</p><div class="mono">movimento: ${mov}</div></div>`).join('');
+</script>
+</body></html>

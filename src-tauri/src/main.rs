@@ -20,6 +20,7 @@ use tiny_http::{Header, Method, Response, Server};
 
 mod phone;
 mod plat;
+mod term;
 mod update;
 
 const PORT: u16 = 47821;
@@ -38,7 +39,9 @@ const ANCHORS: [&str; 8] = ["tl", "tc", "tr", "ml", "mr", "bl", "bc", "br"];
 
 #[derive(Default)]
 pub(crate) struct Shared {
-    pub(crate) pending: Mutex<HashMap<u64, mpsc::Sender<bool>>>,
+    /// Pedidos esperando resposta. A resposta é um JSON:
+    /// {"kind":"perm","allow":bool,"always":bool}, {"kind":"ask","answers":{..}} ou {"kind":"skip"}.
+    pub(crate) pending: Mutex<HashMap<u64, mpsc::Sender<Value>>>,
     next_id: Mutex<u64>,
     /// Retângulo clicável da ilha, em px lógicos relativos à janela.
     hit: Mutex<(f64, f64, f64, f64)>,
@@ -71,10 +74,34 @@ fn win_dims(shared: &Shared) -> (f64, f64) {
 }
 
 #[tauri::command]
-fn decide(state: tauri::State<Arc<Shared>>, id: u64, allow: bool) {
+fn decide(state: tauri::State<Arc<Shared>>, id: u64, allow: bool, always: Option<bool>) {
     if let Some(tx) = state.pending.lock().unwrap().remove(&id) {
-        let _ = tx.send(allow);
+        let _ = tx.send(json!({ "kind": "perm", "allow": allow, "always": always.unwrap_or(false) }));
     }
+}
+
+/// Resposta a um AskUserQuestion. answers = null devolve a pergunta para o terminal.
+#[tauri::command]
+fn answer(state: tauri::State<Arc<Shared>>, id: u64, answers: Value) {
+    if let Some(tx) = state.pending.lock().unwrap().remove(&id) {
+        let msg = if answers.is_object() { json!({ "kind": "ask", "answers": answers }) } else { json!({ "kind": "skip" }) };
+        let _ = tx.send(msg);
+    }
+}
+
+/// Traz a janela do terminal da sessão para a frente (Windows). false = não achou.
+#[tauri::command]
+fn focus_terminal(pid: u32) -> bool {
+    let ok = term::focus_process_window(pid);
+    write_log(&format!("[terminal] pid {pid}: {}", if ok { "janela na frente" } else { "não achei a janela" }));
+    ok
+}
+
+/// Copia texto para a área de transferência (arquivo solto na ilha).
+#[tauri::command]
+fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    app.clipboard().write_text(text).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -503,8 +530,10 @@ fn serve(app: tauri::AppHandle, shared: Arc<Shared>, server: Server) {
 
             let event = v["hook_event_name"].as_str().unwrap_or("");
             let tool = v["tool_name"].as_str().unwrap_or("");
-            // AskUserQuestion e ExitPlanMode precisam de resposta própria: só mostra.
-            let wait = event == "PermissionRequest" && tool != "AskUserQuestion" && tool != "ExitPlanMode";
+            // AskUserQuestion chega pelo hook síncrono de PreToolUse (marcado island_ask) e espera
+            // a resposta escolhida na ilha. No PermissionRequest ele e o ExitPlanMode só aparecem.
+            let ask = v["island_ask"].as_bool().unwrap_or(false) && tool == "AskUserQuestion";
+            let wait = ask || (event == "PermissionRequest" && tool != "AskUserQuestion" && tool != "ExitPlanMode");
             if !wait {
                 let _ = app.emit("island-event", v);
                 let _ = req.respond(Response::empty(204));
@@ -519,7 +548,9 @@ fn serve(app: tauri::AppHandle, shared: Arc<Shared>, server: Server) {
             let (tx, rx) = mpsc::channel();
             shared.pending.lock().unwrap().insert(id, tx);
             let cfg = shared.cfg.lock().unwrap().clone();
-            let to_phone = cfg["celular"]["ligado"].as_bool().unwrap_or(false);
+            let to_phone = !ask && cfg["celular"]["ligado"].as_bool().unwrap_or(false);
+            let suggestions = v["permission_suggestions"].clone();
+            let tool_input = v["tool_input"].clone();
             if to_phone {
                 let code = phone::random_hex(8);
                 shared.nonces.lock().unwrap().insert(id, code.clone());
@@ -529,21 +560,39 @@ fn serve(app: tauri::AppHandle, shared: Arc<Shared>, server: Server) {
             v["island_id"] = id.into();
             let _ = app.emit("island-event", v);
 
-            let answer = rx.recv_timeout(if to_phone { PERM_WAIT_PHONE } else { PERM_WAIT });
+            let answer = rx.recv_timeout(if to_phone || ask { PERM_WAIT_PHONE } else { PERM_WAIT });
             shared.pending.lock().unwrap().remove(&id);
             shared.nonces.lock().unwrap().remove(&id);
             match answer {
-                Ok(allow) => {
-                    let decision = if allow {
+                Ok(msg) if msg["kind"] == "ask" => {
+                    // documentado: allow + updatedInput com "answers" (pergunta -> label escolhido)
+                    let mut input = tool_input;
+                    input["answers"] = msg["answers"].clone();
+                    let out = json!({ "hookSpecificOutput": {
+                        "hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": input } });
+                    let header: Header = "Content-Type: application/json".parse().unwrap();
+                    let _ = req.respond(Response::from_string(out.to_string()).with_header(header));
+                }
+                Ok(msg) if msg["kind"] == "perm" => {
+                    let allow = msg["allow"].as_bool().unwrap_or(false);
+                    let mut decision = if allow {
                         json!({ "behavior": "allow" })
                     } else {
                         json!({ "behavior": "deny", "message": "O usuário negou pela Claude Island." })
                     };
+                    // "Sempre": devolve as regras que o próprio Claude Code sugeriu para este pedido
+                    if allow && msg["always"].as_bool().unwrap_or(false) && suggestions.is_array() {
+                        decision["updatedPermissions"] = suggestions;
+                    }
                     let out = json!({
                         "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": decision }
                     });
                     let header: Header = "Content-Type: application/json".parse().unwrap();
                     let _ = req.respond(Response::from_string(out.to_string()).with_header(header));
+                }
+                Ok(_) => {
+                    // "responder no terminal": sem resposta, o Claude Code mostra o pedido normal
+                    let _ = req.respond(Response::empty(204));
                 }
                 Err(_) => {
                     let _ = app.emit("island-expire", id);
@@ -750,7 +799,8 @@ fn main() {
         .manage(shared.clone())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![decide, set_hit_rect, log, get_anchor, drag_start, drag_end, get_config, set_config, open_extras, install_hooks, phone_test, phone_new_topics, update::check_update, update::install_update])
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .invoke_handler(tauri::generate_handler![decide, set_hit_rect, log, get_anchor, drag_start, drag_end, get_config, set_config, open_extras, install_hooks, phone_test, phone_new_topics, answer, focus_terminal, copy_text, update::check_update, update::install_update])
         .setup(move |app| {
             let win = app.get_webview_window("main").expect("janela main");
 

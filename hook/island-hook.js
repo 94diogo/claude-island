@@ -43,7 +43,17 @@ process.stdin.on('data', c => (raw += c));
 process.stdin.on('end', () => {
   let evt = {};
   try { evt = JSON.parse(raw); } catch { process.exit(0); }
-  const waits = evt.hook_event_name === 'PermissionRequest';
+  // --ask: instância síncrona do PreToolUse só para AskUserQuestion (espera a resposta da ilha)
+  const ask = process.argv.includes('--ask');
+  if (ask) {
+    if (evt.tool_name !== 'AskUserQuestion') process.exit(0);
+    evt.island_ask = true;
+  } else if (evt.hook_event_name === 'PreToolUse' && evt.tool_name === 'AskUserQuestion') {
+    process.exit(0); // a instância --ask já manda este evento
+  }
+  const waits = ask || evt.hook_event_name === 'PermissionRequest';
+  // processo que chamou o hook (a sessão do Claude Code): "Abrir terminal" sobe daqui até a janela
+  evt.island_ppid = process.ppid;
 
   // Tarefa agendada do app Claude: o prompt começa com <scheduled-task name="...">.
   // O texto do prompt não vai para a ilha, só o nome da tarefa.

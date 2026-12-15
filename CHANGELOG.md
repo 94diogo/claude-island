@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.11.0] - 2026-12-15
+
+### Adicionado
+- Cores por estado com as 4 cores da logo: Areia enquanto trabalha, Brasa quando precisa de você (permissão, pergunta, aviso, erro), Laguna no pronto, no foco e no arquivo.
+- "Sempre" no pedido de permissão: permite e grava no projeto a regra que o próprio Claude Code sugeriu (`.claude/settings.local.json`). Só aparece quando há sugestão.
+- Perguntas do Claude (AskUserQuestion) na ilha, com as opções como botões e "Responder no terminal" para devolver ao terminal.
+- "Terminal" no aviso de pronto: traz para a frente a janela da sessão (Windows).
+- Passos e linhas mudadas: a ilha mostra +N −M em cada edição e o total da sessão.
+- Tela inicial ao passar o mouse com a ilha parada: tarefas concluídas hoje, uso do plano de 5 h e um timer de foco de 25 min, que segue numa pílula com a ilha fechada.
+- Arrastar um arquivo até a ilha: ela copia o caminho e traz o terminal da sessão para a frente, para colar no Claude.
+
 ## [0.10.0] - 2026-12-11
 
 ### Adicionado

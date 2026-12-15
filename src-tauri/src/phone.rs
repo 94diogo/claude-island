@@ -167,7 +167,7 @@ fn handle_reply(app: &AppHandle, shared: &Arc<Shared>, msg: &str) {
     }
     shared.nonces.lock().unwrap().remove(&id);
     if let Some(tx) = shared.pending.lock().unwrap().remove(&id) {
-        let _ = tx.send(allow);
+        let _ = tx.send(serde_json::json!({ "kind": "perm", "allow": allow, "always": false }));
         let _ = app.emit("island-expire", id);
         write_log(&format!("[celular] pedido {id}: {}", if allow { "permitido" } else { "negado" }));
     }
