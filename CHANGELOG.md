@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.11.0] - 2026-12-24
+## [0.11.0] - 2026-12-25
 
 ### Adicionado
 - O sol da logo virou o ícone da ilha e tem olhos: dorme com a ilha parada, lê enquanto o Claude trabalha, pula quando precisa de você, sorri no pronto, faz X no erro e engole o arquivo arrastado. Com "reduzir movimento" ligado no sistema, só a expressão muda.
