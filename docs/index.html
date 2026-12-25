@@ -19,26 +19,8 @@
 </head>
 <body>
 
-<!-- a ilha de verdade, em loop pelos estados -->
-<div class="island" id="island" data-state="idle" aria-hidden="true">
-  <div class="layer l-idle"><span class="dot"></span></div>
-  <div class="layer l-working">
-    <svg class="glyph spin" viewBox="0 0 16 16"><use href="#asterisk"/></svg>
-    <span class="label"><b>Bash</b>cargo tauri build</span>
-    <span class="bars"><i></i><i></i><i></i></span>
-    <span class="time" data-timer>00:00</span>
-  </div>
-  <div class="layer l-permission">
-    <div class="perm-head"><span class="ring"><svg class="glyph" viewBox="0 0 16 16"><use href="#asterisk"/></svg></span>Quer rodar um comando<span class="where">claude-island</span></div>
-    <div class="cmd"><span>$</span>git push origin main</div>
-    <div class="actions"><span class="btn ghost">Negar</span><span class="btn main" data-allow>Permitir</span></div>
-  </div>
-  <div class="layer l-done">
-    <svg class="check" viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <span class="label">Pronto</span>
-    <span class="time">1m 42s</span>
-  </div>
-</div>
+<!-- a interface do app, copiada de ui/, em loop pelos estados -->
+<iframe class="ilha" src="ilha/index.html" title="Demonstração da ilha" sandbox="allow-scripts" tabindex="-1" aria-hidden="true"></iframe>
 
 <main>
   <section class="hero">
@@ -60,7 +42,10 @@
   </section>
 
   <figure class="shot">
-    <img src="assets/estados.png" alt="Três estados da ilha: trabalhando com Bash, aberta com duas sessões e o uso do plano, e pedindo permissão para rodar git push" width="1560" height="520" loading="lazy">
+    <picture>
+      <source media="(max-width: 700px)" srcset="assets/estados-celular.webp" width="960" height="1692">
+      <img src="assets/estados.webp" alt="Três momentos da ilha, colada no topo da tela: aberta com duas sessões e o uso do plano, pedindo permissão para rodar git push, e a tela inicial com o plano, as tarefas do dia e o timer de foco" width="3120" height="720" loading="lazy">
+    </picture>
   </figure>
 
   <section class="benefits" aria-labelledby="b-title">
@@ -123,9 +108,6 @@
 
 <footer>Feito por <a href="https://github.com/94diogo">94diogo</a> · licença MIT</footer>
 
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="asterisk" viewBox="0 0 16 16"><g stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"><path d="M8 1.5v4M8 10.5v4M1.5 8h4M10.5 8h4M3.4 3.4l2.8 2.8M9.8 9.8l2.8 2.8M12.6 3.4 9.8 6.2M6.2 9.8l-2.8 2.8"/></g></symbol>
-</svg>
 <script src="app.js"></script>
 </body>
 </html>

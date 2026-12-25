@@ -6,7 +6,7 @@ Uma pílula sempre no topo da tela, no Windows, no Mac e no Linux, que mostra o 
 
 **[Site](https://94diogo.github.io/claude-island/)** · **[Baixar](../../releases/latest)**
 
-<p align="center"><img src="brand/estados.png" alt="Três estados da ilha: trabalhando, aberta com duas sessões e o uso do plano, e pedindo permissão para rodar git push" width="100%"></p>
+<p align="center"><img src="brand/estados.png" alt="Três momentos da ilha, colada no topo da tela: aberta com duas sessões e o uso do plano, pedindo permissão para rodar git push, e a tela inicial com o plano, as tarefas do dia e o timer de foco" width="100%"></p>
 
 ## O que ela faz
 
