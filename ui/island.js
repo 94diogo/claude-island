@@ -15,35 +15,37 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const SIZES = {
-    idle:       { w: 128, h: 34,  r: 17 },
-    working:    { w: 340, h: 38,  r: 19 },
-    expanded:   { w: 400, h: 176, r: 28 },
-    permission: { w: 420, h: 168, r: 28 },
-    notice:     { w: 280, h: 38,  r: 19 },
-    task:       { w: 440, h: 38,  r: 19 },
-    done:       { w: 236, h: 38,  r: 19 },
+    idle:       { w: 120, h: 32,  r: 15 },
+    working:    { w: 340, h: 38,  r: 17 },
+    expanded:   { w: 400, h: 176, r: 22 },
+    permission: { w: 420, h: 142, r: 22 },
+    notice:     { w: 280, h: 38,  r: 17 },
+    task:       { w: 440, h: 38,  r: 17 },
+    done:       { w: 236, h: 38,  r: 17 },
   };
   // modo compacto: pílulas menores, sem texto enquanto trabalha
   const COMPACT = {
     idle:    { w: 40,  h: 22, r: 11 },
-    working: { w: 116, h: 30, r: 15 },
+    working: { w: 124, h: 30, r: 15 },
     notice:  { w: 210, h: 30, r: 15 },
     task:    { w: 320, h: 30, r: 15 },
     done:    { w: 120, h: 30, r: 15 },
     info:    { w: 280, h: 30, r: 15 },
   };
-  SIZES.info = { w: 320, h: 38, r: 19 };
-  SIZES.home = { w: 380, h: 156, r: 28 };
-  SIZES.focus = { w: 156, h: 34, r: 17 };
-  SIZES.file = { w: 400, h: 128, r: 26 };
-  COMPACT.focus = { w: 120, h: 30, r: 15 };
+  SIZES.info = { w: 320, h: 38, r: 17 };
+  SIZES.home = { w: 400, h: 172, r: 22 };
+  SIZES.focus = { w: 156, h: 32, r: 15 };
+  SIZES.file = { w: 400, h: 138, r: 22 };
+  COMPACT.focus = { w: 134, h: 30, r: 15 };
   // no meio das laterais (ml, mr): pílula em pé; cartões (aberta, permissão, aviso) seguem horizontais
   const VERTICAL = {
     idle:    { w: 22, h: 44,  r: 11 },
-    working: { w: 38, h: 172, r: 19 },
-    done:    { w: 38, h: 116, r: 19 },
+    working: { w: 38, h: 146, r: 19 },
+    done:    { w: 38, h: 128, r: 19 },
   };
-  const PAD = 8;
+  // encaixada, a ilha encosta na borda e uma curva de cada lado a liga à moldura;
+  // arrastando, ela solta: afasta PAD, as curvas somem e os quatro cantos arredondam
+  const PAD = 8, CURVA = 10;
   let Z = 1;          // escala (aparência > tamanho); a janela cresce junto no Rust
   let cfg = null;     // config.json
   let usage = null;   // rate_limits da statusline
@@ -53,24 +55,25 @@
   // canto onde a ilha está: linha (t/m/b) + coluna (l/c/r). A ilha cresce para dentro da tela;
   // no meio das laterais (ml, mr) ela cresce para cima e para baixo a partir do centro.
   let anchor = 'tc';
-  function offset(w, h) {
+  function offset(w, h, pad = Math.max(0, cur.p)) {
     const col = anchor[1], row = anchor[0];
     const vw = innerWidth / Z, vh = innerHeight / Z;
-    const x = col === 'l' ? PAD : col === 'r' ? vw - w - PAD : (vw - w) / 2;
-    const y = row === 'b' ? vh - h - PAD : row === 'm' ? (vh - h) / 2 : PAD;
+    const x = col === 'l' ? pad : col === 'r' ? vw - w - pad : (vw - w) / 2;
+    const y = row === 'b' ? vh - h - pad : row === 'm' ? (vh - h) / 2 : pad;
     return { x, y };
   }
 
-  /* ---------- mola: interrompível, leve overshoot ---------- */
-  const K = 380, C = 26;
-  const cur = { ...SIZES.idle }, vel = { w: 0, h: 0, r: 0 };
+  /* ---------- mola: interrompível, quase sem passar do ponto ---------- */
+  const K = 480, C = 38;
+  // p = distância até a borda: 0 encaixada, PAD solta
+  const cur = { ...SIZES.idle, p: 0 }, vel = { w: 0, h: 0, r: 0, p: 0 };
   let target = { ...cur }, raf = 0, last = 0;
 
   function frame(t) {
     const dt = Math.min(0.032, (t - (last || t)) / 1000) || 1 / 60;
     last = t;
     let moving = false;
-    for (const k of ['w', 'h', 'r']) {
+    for (const k of ['w', 'h', 'r', 'p']) {
       vel[k] += (-K * (cur[k] - target[k]) - C * vel[k]) * dt;
       cur[k] += vel[k] * dt;
       if (Math.abs(vel[k]) > 0.05 || Math.abs(cur[k] - target[k]) > 0.05) moving = true;
@@ -81,34 +84,79 @@
     else { raf = 0; last = 0; sendHit(cur.w, cur.h); }
   }
   function paint() {
-    const o = offset(cur.w, cur.h);
-    island.style.left = o.x + 'px';
-    island.style.top = o.y + 'px';
+    const p = Math.max(0, cur.p), o = offset(cur.w, cur.h);
+    const [row, col] = anchor, st = island.style;
+    // preso pela direita ou por baixo, usa right/bottom: com left/top o arredondamento abre fresta na borda
+    st.left = col === 'r' ? 'auto' : o.x + 'px';
+    st.right = col === 'r' ? p + 'px' : 'auto';
+    st.top = row === 'b' ? 'auto' : o.y + 'px';
+    st.bottom = row === 'b' ? p + 'px' : 'auto';
     island.style.width = cur.w + 'px';
     island.style.height = cur.h + 'px';
-    island.style.borderRadius = cur.r + 'px';
+    // canto que toca a borda é reto; os outros são redondos
+    const solta = Math.min(1, p / PAD);
+    const canto = (v, h) => (row === v || col === h ? cur.r * solta : cur.r) + 'px';
+    st.borderRadius = [canto('t', 'l'), canto('t', 'r'), canto('b', 'r'), canto('b', 'l')].join(' ');
+    st.setProperty('--f', Math.min(CURVA, cur.h / 3) * (1 - solta) + 'px');
   }
   function sendHit(w, h) {
     const o = offset(w, h);
     invoke('set_hit_rect', { x: o.x * Z, y: o.y * Z, w: w * Z, h: h * Z }).catch(() => {});
   }
 
+  function move() {
+    if (reduce) { Object.assign(cur, target); paint(); sendHit(cur.w, cur.h); }
+    else if (!raf) raf = requestAnimationFrame(frame);
+  }
   let shown = 'idle', shownKey = '';
   function sizeOf(state) {
     if (anchor[0] === 'm' && VERTICAL[state]) return VERTICAL[state];
     return (cfg?.aparencia?.compacto && COMPACT[state]) || SIZES[state];
   }
+  // expressão do sol em cada estado
+  const mascote = document.getElementById('mascote');
+  function moodOf(state) {
+    switch (state) {
+      case 'working': case 'expanded': return 'working';
+      case 'permission': case 'question': return 'needs';
+      case 'notice': return showingUpdate ? 'awake' : notice?.tone === 'ok' ? 'done' : 'notice';
+      case 'task': return { start: 'awake', done: 'done', fail: 'error' }[flash?.kind] || 'awake';
+      case 'file': return file?.phase === 'sent' ? 'done' : 'file';
+      case 'home': return 'awake';
+      case 'done': case 'focus': return state;
+      default: return 'idle';
+    }
+  }
+  function setMood(mood) {
+    if (mascote.dataset.mood === mood) return;
+    const loops = reduce ? [] : [...mascote.querySelectorAll('[data-loop]')].map(el => [el, getComputedStyle(el).transform]);
+    mascote.dataset.mood = mood;
+    // o laço antigo volta ao zero antes de o novo aparecer
+    for (const [el, from] of loops) {
+      if (from !== 'none') el.animate([{ transform: from }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+    }
+  }
+  // lê da esquerda para a direita, volta e pisca; acordado sem trabalhar, só pisca
+  const pisca = mascote.querySelector('.pisca');
+  let gaze = 0;
+  if (!reduce) setInterval(() => {
+    const mood = mascote.dataset.mood;
+    if (document.body.classList.contains('meeting') || (mood !== 'working' && mood !== 'awake')) return;
+    gaze += 1;
+    mascote.dataset.look = gaze % 2 ? 'fim' : 'ini';
+    if (gaze % 2 === 0) pisca.animate([{ transform: 'none' }, { transform: 'scaleY(0.1)' }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
+  }, 1700);
   function show(state, size) {
+    setMood(moodOf(state));
     const sz = size || sizeOf(state);
     const key = state + ':' + sz.w + 'x' + sz.h;
     if (key === shownKey) return;
     shown = state; shownKey = key;
     island.dataset.state = state;
-    target = { ...sz };
+    target = { ...sz, p: target.p };
     // enquanto anima, a área clicável cobre o maior dos dois tamanhos
     sendHit(Math.max(cur.w, target.w), Math.max(cur.h, target.h));
-    if (reduce) { Object.assign(cur, target); paint(); sendHit(cur.w, cur.h); }
-    else if (!raf) raf = requestAnimationFrame(frame);
+    move();
   }
 
   /* ---------- estado ---------- */
@@ -133,11 +181,6 @@
   }
   let flashTimer = 0;
 
-  const TASK_ICONS = {
-    start: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.6V8l2.3 1.5"/></svg>',
-    done: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 6.5 12 13 4.5"/></svg>',
-    fail: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>',
-  };
   const TASK_KICKER = { start: 'Tarefa iniciada', done: 'Tarefa concluída', fail: 'Tarefa falhou' };
 
   function showFlash(kind, title, meta, ms) {
@@ -423,9 +466,6 @@
     $('[data-h-date]').textContent = now.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
     $('[data-h-time]').textContent = two(now.getHours()) + ':' + two(now.getMinutes());
     $('[data-h-tasks]').textContent = tasks;
-    const act = workingSessions().length;
-    $('[data-h-active]').textContent = act ? `${act} trabalhando` : 'nenhuma agora';
-    setRing($('[data-dial="claude"] .ring-svg'), Math.min(100, tasks * 10));
     const w = usageWindows().find(x => x.label === '5h');
     $('[data-h-plan]').textContent = w ? w.pct + '%' : '—';
     $('[data-h-plan-reset]').textContent = w && w.reset ? 'volta ' + fmtReset(w.reset) : 'sem dados';
@@ -436,12 +476,14 @@
   function renderFocus() {
     const left = focusLeft();
     const txt = mmss(left);
-    const pct = focus ? (left / FOCUS_MS) * 100 : 100;
+    const pct = focus ? (left / FOCUS_MS) * 100 : 0;
     $('[data-h-focus]').textContent = txt;
-    $('[data-h-focus-st]').textContent = !focus ? 'começar' : focus.paused != null ? 'pausado · parar' : 'pausar · parar';
+    const st = $('[data-h-focus-st]');
+    st.textContent = focus ? 'parar' : 'começar';
+    st.classList.toggle('parar', !!focus);
+    $('[data-dial="foco"]').classList.toggle('rodando', !!focus && focus.paused == null);
     setRing($('[data-dial="foco"] .ring-svg'), pct);
     $('[data-focus-left]').textContent = txt;
-    setRing($('.l-focus .ring-svg'), pct);
   }
   function tickFocus() {
     if (!focus) return;
@@ -478,16 +520,16 @@
       renderQuestion(asks[0]);
       const layer = $('.l-question');
       let h = 0;
+      layer.style.width = '420px'; // mede na largura final, não na da pílula de agora
       for (const el of layer.children) if (el.offsetParent) h = Math.max(h, el.offsetTop + el.offsetHeight);
-      return show('question', { w: 420, h: Math.max(140, h + 14), r: 26 });
+      layer.style.width = '';
+      return show('question', { w: 420, h: Math.max(140, h + 16), r: 22 });
     }
     if (file) { renderFile(); return show('file'); }
     const s = focusSession();
     current = s;
     if (flash) {
-      const icon = $('[data-task-icon]');
-      icon.dataset.kind = flash.kind;
-      icon.innerHTML = TASK_ICONS[flash.kind];
+      $('[data-task-icon]').dataset.kind = flash.kind;
       $('[data-task-kicker]').textContent = TASK_KICKER[flash.kind];
       $('[data-task-title]').textContent = flash.title;
       $('[data-task-meta]').textContent = flash.meta;
@@ -502,7 +544,7 @@
       cnt.hidden = !many;
       cnt.textContent = list.length;
       const where = s.cwd ? `${base(s.cwd)} · ${s.cwd}` : '';
-      const stats = [s.n ? `${s.n} passos` : '', fmtDiff({ a: s.add, r: s.del })].filter(Boolean).join(' · ');
+      const stats = [s.n ? `${s.n} ${s.n === 1 ? 'passo' : 'passos'}` : '', fmtDiff({ a: s.add, r: s.del })].filter(Boolean).join(' · ');
       $('[data-meta]').textContent = many ? `${list.length} sessões trabalhando`
         : s.scheduled ? `Tarefa agendada: ${s.scheduled.title}` : [stats, where].filter(Boolean).join(' · ');
       island.classList.toggle('many', many);
@@ -515,16 +557,17 @@
       let h = 0;
       for (const el of layer.children) if (el.offsetParent) h = Math.max(h, el.offsetTop + el.offsetHeight);
       h = Math.max(96, h + 14);
-      return show('expanded', { w: 400, h, r: 28 });
+      return show('expanded', { w: 400, h, r: 22 });
     }
     pinned = false;
     if (done) {
       $('[data-done-time]').textContent = done.elapsed;
       const canTerm = platform === 'windows' && !!done.pid;
       $('[data-open-term]').hidden = !canTerm;
-      return show('done', canTerm ? { w: 300, h: 38, r: 19 } : undefined);
+      return show('done', canTerm && anchor[0] !== 'm' ? { ...sizeOf('done'), w: 300 } : undefined);
     }
     if (notice) {
+      showingUpdate = false;
       $('[data-notice]').textContent = notice.text;
       $('[data-notice-where]').textContent = base(notice.cwd);
       return show('notice');
@@ -534,7 +577,7 @@
       showingUpdate = true;
       $('[data-notice]').textContent = updating ? 'Atualizando…' : `Versão ${update} disponível`;
       $('[data-notice-where]').textContent = updating ? '' : 'clique para atualizar';
-      return show('notice');
+      return show('notice', { ...sizeOf('notice'), w: 384 });
     }
     showingUpdate = false;
     // parada, com o mouse em cima: tela inicial com os mostradores
@@ -591,8 +634,8 @@
   });
   $('[data-dial="foco"]').addEventListener('click', e => {
     e.stopPropagation();
-    // "parar" é a metade direita do texto de baixo; o resto do mostrador começa/pausa
-    if (focus && e.target.closest('[data-h-focus-st]') && e.offsetX > e.target.offsetWidth / 2) { focus = null; return render(); }
+    // "parar" encerra; o resto do mostrador começa e pausa
+    if (focus && e.target.closest('[data-h-focus-st]')) { focus = null; return render(); }
     if (!focus) focus = { end: Date.now() + FOCUS_MS, paused: null };
     else if (focus.paused != null) { focus.end = Date.now() + focus.paused; focus.paused = null; }
     else focus.paused = focus.end - Date.now();
@@ -654,6 +697,7 @@
     island.classList.add('dragging');
     clearTimeout(enterT);
     hovering = false; pinned = false; render();
+    target.p = PAD; move();
     invoke('drag_start').catch(() => {});
   });
   const release = e => {
@@ -663,7 +707,10 @@
     dragging = false;
     swallowClick = true;
     island.classList.remove('dragging');
-    invoke('drag_end').catch(() => {});
+    // o Rust parte da posição exata de agora, com a distância que ainda falta para a borda
+    sendHit(cur.w, cur.h);
+    invoke('drag_end', { pad: Math.max(0, cur.p) * Z }).catch(() => {});
+    target.p = 0; move();
   };
   island.addEventListener('pointerup', release);
   island.addEventListener('pointercancel', release);

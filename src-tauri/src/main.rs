@@ -29,10 +29,9 @@ const PERM_WAIT: Duration = Duration::from_secs(30);
 const PERM_WAIT_PHONE: Duration = Duration::from_secs(120);
 /// Maior corpo aceito (1 MB); eventos reais têm poucos KB.
 const MAX_BODY: usize = 1 << 20;
-/// Tamanho lógico da janela (igual ao tauri.conf.json) e margem da ilha até a borda.
+/// Tamanho lógico da janela (igual ao tauri.conf.json). A ilha encosta na borda.
 const WIN_W: f64 = 480.0;
 const WIN_H: f64 = 230.0;
-const PAD: f64 = 8.0;
 /// Cantos possíveis: linha (t topo, m meio, b baixo) + coluna (l esquerda, c centro, r direita).
 /// O meio só existe nas laterais (ml, mr).
 const ANCHORS: [&str; 8] = ["tl", "tc", "tr", "ml", "mr", "bl", "bc", "br"];
@@ -224,7 +223,7 @@ fn set_config(app: AppHandle, state: tauri::State<Arc<Shared>>, cfg: Value) {
             let _ = win.set_size(LogicalSize::new(WIN_W * new_scale, WIN_H * new_scale));
             let anchor = shared.anchor.lock().unwrap().clone();
             if let Ok(Some(m)) = win.current_monitor() {
-                apply_anchor(&win, &shared, &m, &anchor, false);
+                apply_anchor(&win, &shared, &m, &anchor, false, 0.0);
             }
         }
     }
@@ -345,7 +344,7 @@ fn drag_start(win: WebviewWindow, state: tauri::State<Arc<Shared>>) {
 
 /// Soltou: escolhe o canto mais perto do centro da ilha, no monitor onde ela está.
 #[tauri::command]
-fn drag_end(win: WebviewWindow, state: tauri::State<Arc<Shared>>) {
+fn drag_end(win: WebviewWindow, state: tauri::State<Arc<Shared>>, pad: Option<f64>) {
     if state.drag.lock().unwrap().take().is_none() {
         return;
     }
@@ -368,13 +367,12 @@ fn drag_end(win: WebviewWindow, state: tauri::State<Arc<Shared>>) {
         't'
     };
     write_log(&format!("[drag] fim, canto {row}{col}"));
-    apply_anchor(&win, &shared, &mon, &format!("{row}{col}"), true);
+    apply_anchor(&win, &shared, &mon, &format!("{row}{col}"), true, pad.unwrap_or(0.0));
 }
 
-/// Posição da ilha dentro da janela para um canto (px lógicos). Mesma conta do island.js.
-fn island_offset(anchor: &str, w: f64, h: f64, dims: (f64, f64)) -> (f64, f64) {
+/// Posição da ilha dentro da janela para um canto (px lógicos), a `pad` da borda. Mesma conta do island.js.
+fn island_offset(anchor: &str, w: f64, h: f64, dims: (f64, f64), pad: f64) -> (f64, f64) {
     let (ww, wh) = dims;
-    let pad = PAD * ww / WIN_W;
     let x = match anchor.as_bytes().get(1) {
         Some(b'l') => pad,
         Some(b'r') => ww - w - pad,
@@ -422,11 +420,13 @@ fn monitor_at(win: &WebviewWindow, x: f64, y: f64) -> Option<Monitor> {
 
 /// Troca o canto. Primeiro compensa a janela para a ilha não pular quando o
 /// alinhamento interno muda; depois desliza até o canto (ease-out, 260 ms).
-fn apply_anchor(win: &WebviewWindow, shared: &Arc<Shared>, mon: &Monitor, anchor: &str, animate: bool) {
+/// `pad`: distância da borda na hora de soltar; a interface leva até 0 enquanto a janela desliza.
+fn apply_anchor(win: &WebviewWindow, shared: &Arc<Shared>, mon: &Monitor, anchor: &str, animate: bool, pad: f64) {
     let (x, y, w, h) = *shared.hit.lock().unwrap();
     let dims = win_dims(shared);
-    let (ox, oy) = island_offset(anchor, w, h, dims);
-    *shared.hit.lock().unwrap() = (ox, oy, w, h);
+    let (hx, hy) = island_offset(anchor, w, h, dims, 0.0);
+    let (ox, oy) = island_offset(anchor, w, h, dims, pad);
+    *shared.hit.lock().unwrap() = (hx, hy, w, h);
     *shared.anchor.lock().unwrap() = anchor.to_string();
     let _ = win.emit("island-anchor", anchor);
     save_anchor(win.app_handle(), anchor, mon);
@@ -858,7 +858,7 @@ fn main() {
                     "settings" => open_settings(app),
                     "home" => {
                         if let Ok(Some(m)) = win_t.primary_monitor() {
-                            apply_anchor(&win_t, &sh_t, &m, "tc", true);
+                            apply_anchor(&win_t, &sh_t, &m, "tc", true, 0.0);
                         }
                     }
                     _ => {}

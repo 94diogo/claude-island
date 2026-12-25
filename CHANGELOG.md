@@ -1,8 +1,9 @@
 # Changelog
 
-## [0.11.0] - 2026-12-15
+## [0.11.0] - 2026-12-24
 
 ### Adicionado
+- O sol da logo virou o ícone da ilha e tem olhos: dorme com a ilha parada, lê enquanto o Claude trabalha, pula quando precisa de você, sorri no pronto, faz X no erro e engole o arquivo arrastado. Com "reduzir movimento" ligado no sistema, só a expressão muda.
 - Cores por estado com as 4 cores da logo: Areia enquanto trabalha, Brasa quando precisa de você (permissão, pergunta, aviso, erro), Laguna no pronto, no foco e no arquivo.
 - "Sempre" no pedido de permissão: permite e grava no projeto a regra que o próprio Claude Code sugeriu (`.claude/settings.local.json`). Só aparece quando há sugestão.
 - Perguntas do Claude (AskUserQuestion) na ilha, com as opções como botões e "Responder no terminal" para devolver ao terminal.
@@ -10,6 +11,15 @@
 - Passos e linhas mudadas: a ilha mostra +N −M em cada edição e o total da sessão.
 - Tela inicial ao passar o mouse com a ilha parada: tarefas concluídas hoje, uso do plano de 5 h e um timer de foco de 25 min, que segue numa pílula com a ilha fechada.
 - Arrastar um arquivo até a ilha: ela copia o caminho e traz o terminal da sessão para a frente, para colar no Claude.
+
+### Mudado
+- A ilha agora sai da borda da tela: encosta nela, é preta como a moldura e tem uma curva de cada lado, nos 8 encaixes. Ao arrastar, ela se solta e vira pílula; ao soltar, gruda de novo. Em reunião, some para dentro da borda.
+- A cor do estado sobe do lado oposto à borda.
+- Tela inicial com mostradores de risquinhos e botão de começar e pausar no foco.
+- Saíram as três barrinhas da pílula de trabalho. Sem animação contínua, o uso de CPU trabalhando caiu de cerca de 46% para 18% de um núcleo (medido no Edge).
+
+### Corrigido
+- "Versão X disponível" aparecia cortado, a pergunta do Claude abria com espaço sobrando e o aviso de pronto em pé saía vazio quando havia o botão Terminal.
 
 ## [0.10.0] - 2026-12-11
 

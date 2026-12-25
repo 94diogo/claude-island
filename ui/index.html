@@ -11,23 +11,24 @@
 </head>
 <body>
 <div class="island" id="island" data-state="idle" aria-live="polite">
+  <!-- curvas que ligam a ilha à borda da tela; o lado vem de data-anchor -->
+  <i class="curva c1"></i><i class="curva c2"></i>
 
-  <div class="layer l-idle"><span class="dot"></span></div>
+  <div class="layer l-idle"></div>
 
   <div class="layer l-working">
     <div class="row">
-      <svg class="glyph spin" viewBox="0 0 16 16" aria-hidden="true"><use href="#asterisk"/></svg>
+      <span class="vaga"></span>
       <span class="label" data-tool-label></span>
       <span class="diff" data-diff></span>
       <span class="count" data-count hidden></span>
-      <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
       <span class="time" data-timer>00:00</span>
     </div>
   </div>
 
   <div class="layer l-expanded">
     <div class="row">
-      <svg class="glyph spin" viewBox="0 0 16 16" aria-hidden="true"><use href="#asterisk"/></svg>
+      <span class="vaga"></span>
       <span class="label" data-tool-label></span>
       <span class="time" data-timer>00:00</span>
     </div>
@@ -39,7 +40,7 @@
 
   <div class="layer l-permission">
     <div class="perm-head">
-      <span class="ring"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="#asterisk"/></svg></span>
+      <span class="vaga"></span>
       <span data-perm-title>Quer rodar um comando</span>
       <span class="where" data-perm-where></span>
     </div>
@@ -53,7 +54,7 @@
 
   <div class="layer l-notice">
     <div class="row">
-      <span class="ping" aria-hidden="true"></span>
+      <span class="vaga"></span>
       <span class="label" data-notice>Esperando você</span>
       <span class="time" data-notice-where></span>
     </div>
@@ -61,7 +62,7 @@
 
   <div class="layer l-task">
     <div class="row">
-      <span class="task-icon" data-task-icon aria-hidden="true"></span>
+      <span class="vaga" data-task-icon></span>
       <span class="label"><b data-task-kicker>Tarefa iniciada</b><span data-task-title></span></span>
       <span class="time" data-task-meta></span>
     </div>
@@ -77,7 +78,7 @@
 
   <div class="layer l-question">
     <div class="perm-head">
-      <span class="ring"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="#asterisk"/></svg></span>
+      <span class="vaga"></span>
       <span data-q-title>Claude pergunta</span>
       <span class="where" data-q-where></span>
     </div>
@@ -92,15 +93,15 @@
   <div class="layer l-home">
     <div class="h-head"><span data-h-date></span><span data-h-time></span></div>
     <div class="dials">
-      <div class="dial" data-dial="claude"><svg class="ring-svg " viewBox="0 0 64 64" aria-hidden="true"><circle class="track" cx="32" cy="32" r="27"/><circle class="arc" cx="32" cy="32" r="27" pathLength="100"/></svg><b data-h-tasks>0</b><span>tarefas hoje</span><em data-h-active></em></div>
-      <div class="dial" data-dial="plano"><svg class="ring-svg " viewBox="0 0 64 64" aria-hidden="true"><circle class="track" cx="32" cy="32" r="27"/><circle class="arc" cx="32" cy="32" r="27" pathLength="100"/></svg><b data-h-plan>—</b><span>plano 5h</span><em data-h-plan-reset></em></div>
-      <button class="dial" data-dial="foco" type="button"><svg class="ring-svg " viewBox="0 0 64 64" aria-hidden="true"><circle class="track" cx="32" cy="32" r="27"/><circle class="arc" cx="32" cy="32" r="27" pathLength="100"/></svg><b data-h-focus>25:00</b><span>foco</span><em data-h-focus-st>começar</em></button>
+      <div class="dial" data-dial="plano"><svg class="ring-svg" viewBox="0 0 64 64" aria-hidden="true"><g mask="url(#riscos)"><path class="track" d="M11.5 52.5A29 29 0 1 1 52.5 52.5"/><path class="arc" pathLength="100" d="M11.5 52.5A29 29 0 1 1 52.5 52.5"/></g></svg><span>plano 5h</span><b data-h-plan>—</b><em data-h-plan-reset></em></div>
+      <div class="dial" data-dial="claude"><svg class="ring-svg" viewBox="0 0 64 64" aria-hidden="true"><g mask="url(#riscos)"><path class="track" d="M11.5 52.5A29 29 0 1 1 52.5 52.5"/><path class="arc" pathLength="100" d="M11.5 52.5A29 29 0 1 1 52.5 52.5"/></g></svg><span>Claude</span><b data-h-tasks>0</b><em>tarefas hoje</em></div>
+      <button class="dial" data-dial="foco" type="button"><svg class="ring-svg" viewBox="0 0 64 64" aria-hidden="true"><g mask="url(#riscos)"><path class="track" d="M11.5 52.5A29 29 0 1 1 52.5 52.5"/><path class="arc" pathLength="100" d="M11.5 52.5A29 29 0 1 1 52.5 52.5"/></g></svg><span>foco</span><b data-h-focus>25:00</b><em data-h-focus-st>25 min</em><i class="play" aria-hidden="true"><svg viewBox="0 0 12 12"><path class="p-ir" d="M4 2.6v6.8L9.4 6z"/><path class="p-pausa" d="M3.4 2.8h1.9v6.4H3.4zM6.7 2.8h1.9v6.4H6.7z"/></svg></i></button>
     </div>
   </div>
 
   <div class="layer l-focus">
     <div class="row">
-      <svg class="ring-svg mini" viewBox="0 0 64 64" aria-hidden="true"><circle class="track" cx="32" cy="32" r="27"/><circle class="arc" cx="32" cy="32" r="27" pathLength="100"/></svg>
+      <span class="vaga"></span>
       <span class="label">Foco</span>
       <span class="time" data-focus-left>25:00</span>
     </div>
@@ -108,7 +109,7 @@
 
   <div class="layer l-file">
     <div class="perm-head">
-      <span class="f-icon"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.8h5.2L12.6 5v9.2H4z M9 1.8V5.2h3.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span>
+      <span class="vaga"></span>
       <span data-f-name></span>
     </div>
     <div class="f-msg" data-f-msg></div>
@@ -120,15 +121,33 @@
 
   <div class="layer l-done">
     <div class="row">
-      <svg class="check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="vaga"></span>
       <span class="label">Pronto</span>
       <span class="time" data-done-time></span>
       <button class="mini" data-open-term hidden>Terminal</button>
     </div>
   </div>
+
+  <!-- o sol da logo com olhos: um ícone só para todos os estados; cada camada guarda o lugar dele com .vaga -->
+  <svg class="mascote" id="mascote" data-mood="idle" viewBox="44 46 168 142" aria-hidden="true">
+    <clipPath id="horizonte"><rect x="-60" y="-60" width="380" height="194"/></clipPath>
+    <g clip-path="url(#horizonte)"><g class="pose sol"><g class="corpo" data-loop>
+      <circle fill="#E0825E" cx="128" cy="120" r="56"/>
+      <g class="olha"><g class="pisca"><g class="e e-abre" fill="#1C1916"><circle cx="113" cy="92" r="6.5"/><circle cx="143" cy="92" r="6.5"/></g></g></g>
+      <g class="e e-fecha traco"><path d="M106 90q7 6 14 0M136 90q7 6 14 0"/></g>
+      <g class="e e-ri traco"><path d="M106 96q7-10 14 0M136 96q7-10 14 0"/></g>
+      <g class="e e-arreg"><g fill="#1C1916"><circle cx="112" cy="90" r="9"/><circle cx="144" cy="90" r="9"/></g><g fill="#F2E8D8"><circle cx="115" cy="87" r="2.8"/><circle cx="147" cy="87" r="2.8"/></g></g>
+      <g class="e e-x traco"><path d="M107 82l12 12M119 82l-12 12M137 82l12 12M149 82l-12 12"/></g>
+      <g class="e e-boca" fill="#1C1916"><circle cx="107" cy="86" r="5.5"/><circle cx="149" cy="86" r="5.5"/><ellipse cx="128" cy="98" rx="13" ry="10"/></g>
+    </g></g></g>
+    <path class="doc" fill="#F2E8D8" d="M111 18h22l12 12v32h-34z"/>
+    <rect fill="#F2E8D8" x="40" y="112" width="176" height="44" rx="22"/>
+    <rect class="agua" data-loop fill="#3E9C9A" x="72" y="172" width="112" height="14" rx="7"/>
+  </svg>
 </div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <mask id="riscos"><path d="M11.5 52.5A29 29 0 1 1 52.5 52.5" pathLength="270" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="1.6 4.36"/></mask>
   <symbol id="asterisk" viewBox="0 0 16 16"><g stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"><path d="M8 1.5v4M8 10.5v4M1.5 8h4M10.5 8h4M3.4 3.4l2.8 2.8M9.8 9.8l2.8 2.8M12.6 3.4 9.8 6.2M6.2 9.8l-2.8 2.8"/></g></symbol>
 </svg>
 

@@ -1,6 +1,5 @@
 :root {
-  --island: oklch(0.13 0.006 60);
-  --island-line: oklch(1 0 0 / 0.07);
+  --island: #000; /* preto puro: a ilha é continuação da moldura da tela */
   --text: oklch(0.96 0.008 80);
   --text-2: oklch(0.78 0.01 80);
   --text-3: oklch(0.58 0.01 80);
@@ -20,23 +19,20 @@ body { font-family: var(--font); color: var(--text); -webkit-font-smoothing: ant
 /* em reunião: some sem tirar a janela do lugar */
 body .island { opacity: var(--op, 1); }
 body.hot .island, body .island.dragging { opacity: 1; }
-body.meeting .island { opacity: 0 !important; transform: scale(0.92) !important; pointer-events: none; transition: opacity 220ms ease-in, transform 220ms ease-in; }
+/* some para dentro da borda onde está encaixada */
+body.meeting .island { opacity: 0 !important; transform: var(--sai) !important; pointer-events: none; transition: opacity 200ms ease 60ms, transform 260ms cubic-bezier(0.32, 0.72, 0, 1); }
 body:not(.meeting) .island { transition: opacity 320ms var(--ease-out), transform 320ms var(--ease-out), box-shadow 180ms var(--ease-out); }
 
 .island {
   position: absolute;
-  top: 8px;
-  left: 176px;
-  width: 128px;
-  height: 34px;
-  border-radius: 17px;
+  --sai: translateY(-100%);
+  top: 0;
+  left: 180px;
+  width: 120px;
+  height: 32px;
   background: var(--island);
   transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
-  box-shadow:
-    0 0 0 1px var(--island-line) inset,
-    0 10px 24px -10px oklch(0 0 0 / 0.55),
-    0 2px 5px oklch(0 0 0 / 0.3);
-  overflow: hidden;
+  box-shadow: 0 10px 24px -10px oklch(0 0 0 / 0.55), 0 2px 6px oklch(0 0 0 / 0.22);
   cursor: default;
   user-select: none;
   touch-action: none;
@@ -45,24 +41,34 @@ body:not(.meeting) .island { transition: opacity 320ms var(--ease-out), transfor
 .island.dragging {
   cursor: grabbing;
   transform: scale(1.04);
-  box-shadow:
-    0 0 0 1px var(--island-line) inset,
-    0 18px 36px -12px oklch(0 0 0 / 0.6),
-    0 4px 10px oklch(0 0 0 / 0.35);
+  box-shadow: 0 18px 36px -12px oklch(0 0 0 / 0.6), 0 4px 10px oklch(0 0 0 / 0.35);
 }
 .island[data-state="working"] { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .island { transition: none; } .island.dragging { transform: none; } }
-.island::after {
-  content: "";
-  position: absolute; inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(to bottom, oklch(1 0 0 / 0.05), transparent 40%);
-  pointer-events: none;
+/* curvas côncavas: --f é o raio (island.js), 1px de sobra por baixo do corpo para não abrir fresta.
+   --cx/--cy dizem em que canto do quadradinho fica o centro do recorte. */
+.curva {
+  position: absolute; width: calc(var(--f, 10px) + 1px); height: var(--f, 10px); pointer-events: none;
+  background: radial-gradient(circle at var(--cx) var(--cy), transparent calc(var(--f, 10px) - 0.5px), var(--island) var(--f, 10px));
 }
+.island:is([data-anchor^="m"], [data-anchor$="l"], [data-anchor$="r"]) .c2, .island[data-anchor^="m"] .c1 { width: var(--f, 10px); height: calc(var(--f, 10px) + 1px); }
+.island[data-anchor="tc"] .c1, .island[data-anchor="tr"] .c1 { right: calc(100% - 1px); top: 0; --cx: 0%; --cy: 100%; }
+.island[data-anchor="tc"] .c2, .island[data-anchor="tl"] .c1 { left: calc(100% - 1px); top: 0; --cx: 100%; --cy: 100%; }
+.island[data-anchor="bc"] .c1, .island[data-anchor="br"] .c1 { right: calc(100% - 1px); bottom: 0; --cx: 0%; --cy: 0%; }
+.island[data-anchor="bc"] .c2, .island[data-anchor="bl"] .c1 { left: calc(100% - 1px); bottom: 0; --cx: 100%; --cy: 0%; }
+.island[data-anchor="tl"] .c2, .island[data-anchor="ml"] .c2 { top: calc(100% - 1px); left: 0; --cx: 100%; --cy: 100%; }
+.island[data-anchor="tr"] .c2, .island[data-anchor="mr"] .c2 { top: calc(100% - 1px); right: 0; --cx: 0%; --cy: 100%; }
+.island[data-anchor="bl"] .c2, .island[data-anchor="ml"] .c1 { bottom: calc(100% - 1px); left: 0; --cx: 100%; --cy: 0%; }
+.island[data-anchor="br"] .c2, .island[data-anchor="mr"] .c1 { bottom: calc(100% - 1px); right: 0; --cx: 0%; --cy: 0%; }
+.island[data-anchor^="b"] { --sai: translateY(100%); }
+.island[data-anchor="ml"] { --sai: translateX(-100%); }
+.island[data-anchor="mr"] { --sai: translateX(100%); }
 
 .layer {
   position: absolute;
   inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
   opacity: 0;
   filter: blur(6px);
   transform: scale(0.96);
@@ -90,11 +96,7 @@ body:not(.meeting) .island { transition: opacity 320ms var(--ease-out), transfor
 }
 
 .glyph { width: 16px; height: 16px; flex: none; color: var(--accent); }
-.glyph.spin { animation: spin 2.4s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 
-.l-idle { display: grid; place-items: center; }
-.l-idle .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
 
 .row {
   height: 38px;
@@ -107,12 +109,6 @@ body:not(.meeting) .island { transition: opacity 320ms var(--ease-out), transfor
 .row .label b { font-weight: 500; color: var(--text-3); margin-right: 6px; }
 .row .time { margin-left: auto; flex: none; font-family: var(--mono); font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 
-.bars { display: flex; gap: 2px; align-items: center; height: 12px; margin-left: auto; flex: none; }
-.bars i { width: 2px; height: 100%; border-radius: 1px; background: var(--accent); animation: bar 900ms ease-in-out infinite; }
-.bars i:nth-child(2) { animation-delay: -300ms; }
-.bars i:nth-child(3) { animation-delay: -600ms; }
-.bars + .time { margin-left: 2px; }
-@keyframes bar { 0%,100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
 
 .l-expanded .row { padding-top: 4px; height: 44px; }
 .meta { padding: 0 16px; font-size: 11.5px; color: var(--text-3); font-family: var(--mono); margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -136,9 +132,6 @@ body:not(.meeting) .island { transition: opacity 320ms var(--ease-out), transfor
 .l-permission { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .perm-head { display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
 .perm-head .where { margin-left: auto; font-weight: 400; font-size: 11.5px; color: var(--text-3); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; }
-.ring { position: relative; width: 16px; height: 16px; display: grid; place-items: center; flex: none; }
-.ring::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; background: var(--accent-soft); animation: ring 1.6s var(--ease-out) infinite; }
-@keyframes ring { 0% { transform: scale(0.6); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
 .cmd {
   font-family: var(--mono); font-size: 12.5px; color: var(--text);
   background: oklch(1 0 0 / 0.045); border: 1px solid oklch(1 0 0 / 0.06);
@@ -159,21 +152,12 @@ body:not(.meeting) .island { transition: opacity 320ms var(--ease-out), transfor
 .btn-ghost:hover { background: oklch(1 0 0 / 0.11); }
 .btn-main:hover { background: oklch(0.74 0.14 42); }
 
-.ping { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; margin: 0 4px; box-shadow: 0 0 0 4px var(--accent-soft); }
 
-.task-icon { width: 16px; height: 16px; flex: none; display: grid; place-items: center; }
-.task-icon svg { width: 16px; height: 16px; }
-.task-icon[data-kind="start"] { color: var(--accent); }
-.task-icon[data-kind="done"] { color: var(--ok); }
-.task-icon[data-kind="fail"] { color: oklch(0.70 0.17 25); }
 
-.l-done .check {color: var(--ok); width: 16px; height: 16px; flex: none; }
-.l-done .check path { stroke-dasharray: 20; stroke-dashoffset: 20; }
-.island[data-state="done"] .l-done .check path { stroke-dashoffset: 0; transition: stroke-dashoffset 360ms var(--ease-out) 140ms; }
 
 @media (prefers-reduced-motion: reduce) {
   .layer { filter: none; transform: none; transition: opacity 160ms ease; }
-  .glyph.spin, .bars i, .ring::before, .steps .st-run { animation: none; }
+  .steps .st-run { animation: none; }
   .steps li { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { body .island, body.meeting .island { transition: none !important; } }
@@ -206,46 +190,51 @@ body:not(.meeting) .island { transition: opacity 320ms var(--ease-out), transfor
 
 /* ---------- modo compacto ---------- */
 body.compact .row { height: 30px; padding: 0 10px; gap: 8px; font-size: 12px; }
-body.compact .l-working .label, body.compact .l-working .bars { display: none; }
-body.compact .l-idle .dot { width: 5px; height: 5px; }
+body.compact .l-working .label { display: none; }
 
 /* ---------- em pé, no meio das laterais ---------- */
 .island[data-anchor^="m"] .l-working .row,
 .island[data-anchor^="m"] .l-done .row {
-  flex-direction: column; justify-content: center;
+  flex-direction: column; justify-content: flex-start;
   height: 100%; padding: 12px 0; gap: 9px;
 }
 .island[data-anchor^="m"] .l-working .label,
-.island[data-anchor^="m"] .l-done .label { display: none; }
-.island[data-anchor^="m"] .l-working .bars { margin: 0; }
+.island[data-anchor^="m"] .l-done .label,
+.island[data-anchor^="m"] .l-working .diff,
+.island[data-anchor^="m"] .l-done .mini { display: none; }
 .island[data-anchor^="m"] .l-working .time,
 .island[data-anchor^="m"] .l-done .time {
   margin: 0; font-size: 11px; line-height: 1; letter-spacing: -3px;
   writing-mode: vertical-rl; text-orientation: upright;
 }
-.island[data-anchor^="m"] .l-idle .dot { width: 5px; height: 5px; }
 
 /* ---------- cores por estado: as 4 da logo ----------
    Noite = fundo. Areia = trabalhando (neutro). Brasa = precisa de você. Laguna = pronto / foco. */
 .island { --wash: transparent; }
+.island[data-anchor="bc"] { --gy: 0%; }
+.island[data-anchor="tl"] { --gx: 100%; }
+.island[data-anchor="tr"] { --gx: 0%; }
+.island[data-anchor="bl"] { --gx: 100%; --gy: 0%; }
+.island[data-anchor="br"] { --gx: 0%; --gy: 0%; }
+.island[data-anchor="ml"] { --gx: 100%; --gy: 50%; --gs: 85% 80%; }
+.island[data-anchor="mr"] { --gx: 0%; --gy: 50%; --gs: 85% 80%; }
 .island::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: radial-gradient(130% 150% at 0% 0%, var(--wash) 0%, transparent 62%);
+  /* a cor nasce no lado oposto à borda; junto dela fica preto, senão a emenda aparece */
+  background: radial-gradient(var(--gs, 85% 92%) at var(--gx, 50%) var(--gy, 100%), var(--wash) 0%, transparent 100%);
   opacity: 0; transition: opacity 320ms var(--ease-out);
 }
 .island[data-state="working"], .island[data-state="expanded"] { --accent: var(--areia); }
 .island[data-state="permission"], .island[data-state="question"],
-.island[data-state="notice"], .island[data-state="task"]:has([data-kind="fail"]) { --accent: var(--brasa); --wash: oklch(0.70 0.14 42 / 0.30); }
+.island[data-state="notice"], .island[data-state="task"]:has([data-kind="fail"]) { --accent: var(--brasa); --wash: oklch(0.62 0.15 42 / 0.55); }
 .island[data-state="done"], .island[data-state="file"], .island[data-state="focus"],
 .island[data-state="task"]:has([data-kind="done"]),
-.island[data-state="notice"][data-tone="ok"] { --accent: var(--laguna); --wash: oklch(0.64 0.09 190 / 0.34); }
+.island[data-state="notice"][data-tone="ok"] { --accent: var(--laguna); --wash: oklch(0.58 0.09 190 / 0.6); }
 .island[data-state="permission"]::before, .island[data-state="question"]::before, .island[data-state="notice"]::before,
 .island[data-state="done"]::before, .island[data-state="file"]::before, .island[data-state="focus"]::before,
 .island[data-state="task"]::before { opacity: 1; }
-.island[data-state="notice"][data-tone="ok"] .ping { background: var(--laguna); box-shadow: 0 0 0 4px oklch(0.64 0.09 190 / 0.25); }
-.l-done .check { color: var(--laguna); }
 .count { background: var(--accent); color: var(--island); }
-.island.dropping { box-shadow: 0 0 0 1.5px var(--laguna) inset, 0 14px 30px -12px #000; }
+.island.dropping { --wash: oklch(0.64 0.10 190 / 0.95); }
 
 /* ---------- passos e +/− ---------- */
 .diff, .steps .diff { font: 11.5px var(--mono); color: var(--text-3); font-style: normal; flex: none; }
@@ -277,38 +266,131 @@ body.compact .row .diff { display: none; }
 .l-question .actions .btn-ghost { flex: 1.3; }
 
 /* ---------- tela inicial ---------- */
-.l-home { padding: 12px 18px 14px; display: flex; flex-direction: column; gap: 8px; }
-.h-head { display: flex; justify-content: space-between; font: 12px var(--mono); color: var(--text-3); text-transform: lowercase; }
-.dials { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.l-home { padding: 11px 18px 12px; display: flex; flex-direction: column; justify-content: space-between; }
+.h-head { display: flex; justify-content: space-between; font: 11.5px var(--mono); color: var(--text-3); text-transform: lowercase; }
+.h-head [data-h-time] { color: var(--text-2); }
+.dials { display: flex; justify-content: space-between; align-items: center; }
+/* mostrador: 270 graus de risquinhos, luz da cor no meio, número grande */
 .dial {
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px;
-  padding: 6px 0 4px; border: 0; background: none; color: var(--text); font: inherit;
+  position: relative; flex: none; width: 108px; height: 108px; padding: 0 0 4px; border: 0; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  background: radial-gradient(closest-side, var(--luz), transparent 86%); color: var(--text); font: inherit;
 }
-button.dial { cursor: pointer; border-radius: 16px; transition: background-color 160ms ease; }
-button.dial:hover { background: oklch(1 0 0 / 0.05); }
-.dial .ring-svg { width: 58px; height: 58px; flex: none; }
-.dial b { position: absolute; top: 6px; left: 0; right: 0; height: 58px; display: grid; place-items: center; font: 600 15px var(--mono); letter-spacing: -0.02em; }
-.dial span { font-size: 11.5px; color: var(--text-2); line-height: 1.1; }
-.dial em { font-style: normal; font-size: 10.5px; color: var(--text-3); white-space: nowrap; line-height: 1.1; }
-.ring-svg { transform: rotate(-90deg); }
-.ring-svg circle { fill: none; stroke-width: 5; }
-.ring-svg .track { stroke: oklch(1 0 0 / 0.07); }
-.ring-svg .arc { stroke: var(--ring, var(--areia)); stroke-linecap: round; stroke-dasharray: var(--p, 0) 100; transition: stroke-dasharray 500ms var(--ease-out); }
-[data-dial="claude"] { --ring: var(--areia); }
-[data-dial="plano"] { --ring: var(--areia); }
-[data-dial="plano"].hot { --ring: var(--brasa); }
-[data-dial="foco"] { --ring: var(--laguna); }
+.dial[data-dial="claude"] { width: 126px; height: 126px; }
+[data-dial="claude"] { --luz: oklch(0.70 0.14 42 / 0.55); }
+[data-dial="plano"] { --luz: oklch(0.80 0.05 80 / 0.24); }
+[data-dial="plano"].hot { --luz: oklch(0.70 0.14 42 / 0.5); --ring: var(--brasa); }
+[data-dial="foco"] { --luz: oklch(0.62 0.09 190 / 0.5); }
+.ring-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ring-svg path { fill: none; stroke-width: 4; }
+.ring-svg .track { stroke: oklch(1 0 0 / 0.24); }
+.ring-svg .arc { stroke: var(--ring, var(--areia)); stroke-dasharray: var(--p, 0) 100; transition: stroke-dasharray 500ms var(--ease-out); }
+.dial span { font: 500 10px/1 var(--mono); letter-spacing: 0.04em; color: var(--text-2); }
+.dial b { font: 500 22px/1 var(--mono); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.dial[data-dial="claude"] b { font-size: 34px; }
+.dial em { font: 10.5px/1 var(--font); color: var(--text-2); white-space: nowrap; }
+button.dial { cursor: pointer; transition: transform 140ms var(--ease-out); }
+button.dial:active { transform: scale(0.97); }
+.dial[data-dial="foco"] { padding-bottom: 12px; }
+.dial .play { position: absolute; bottom: -1px; left: calc(50% - 12px); width: 24px; height: 24px; border-radius: 50%; background: var(--areia); display: grid; place-items: center; }
+.dial .play svg { width: 12px; height: 12px; fill: #000; }
+.dial .p-pausa, .dial.rodando .p-ir { display: none; }
+.dial.rodando .p-pausa { display: block; }
+.dial em.parar { text-decoration: underline; text-underline-offset: 2px; padding: 3px 8px; margin: -3px 0; }
+.dial em.parar:hover { color: var(--text); }
 
 /* ---------- foco (pílula fechada) ---------- */
-.l-focus .ring-svg.mini { width: 16px; height: 16px; flex: none; }
-.l-focus .ring-svg.mini circle { stroke-width: 9; }
-.l-focus .ring-svg.mini .arc { --ring: var(--laguna); }
 .l-focus { cursor: pointer; }
 
 /* ---------- arquivo ---------- */
 .l-file { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
-.f-icon { width: 16px; height: 16px; color: var(--laguna); display: grid; place-items: center; }
-.f-icon svg { width: 16px; height: 16px; }
 .f-msg { font-size: 12.5px; color: var(--text-2); line-height: 1.35; white-space: normal; }
 .l-file .actions[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .island::before, .ring-svg .arc { transition: none; } }
+
+/* ---------- mascote: o sol da logo com olhos ----------
+   Um ícone só, por cima das camadas: a posição muda por estado (--mx, --my, --mh) e .vaga guarda o lugar no texto.
+   Pose por transition, laço por keyframes em grupo separado (data-loop), para o JS voltar o laço ao zero sem salto. */
+.island { --mh: 27px; --mw: calc(var(--mh) * 1.2); --mx: 9px; --my: 5.5px; }
+.mascote {
+  position: absolute; left: var(--mx); top: var(--my); width: var(--mw); height: var(--mh);
+  overflow: visible; pointer-events: none;
+  transition: left 320ms var(--ease-out), top 320ms var(--ease-out), width 320ms var(--ease-out), height 320ms var(--ease-out);
+}
+.vaga { flex: none; width: calc(var(--mw) - 3px); height: 1px; }
+.l-focus .row { height: 32px; }
+
+.island[data-state="idle"] { --mh: 24px; --mx: calc(50% - var(--mw) / 2); --my: calc(50% - var(--mh) * 0.57); }
+.island[data-state="home"] { --mh: 24px; --mx: calc(50% - var(--mw) / 2); --my: 5px; }
+.island[data-state="focus"] { --mh: 24px; --my: 3px; }
+.island[data-state="expanded"] { --my: 10.5px; }
+.island[data-state="permission"], .island[data-state="question"], .island[data-state="file"] { --mx: 14px; --my: 9px; }
+
+body.compact .island:is([data-state="working"], [data-state="notice"], [data-state="task"], [data-state="done"], [data-state="focus"]) { --mh: 22px; --mx: 8px; --my: 4px; }
+body.compact .island[data-state="expanded"] { --mh: 22px; --mx: 8px; --my: 6px; }
+body.compact .island[data-state="idle"] { --mh: 18px; }
+
+.island[data-anchor^="m"][data-state="idle"] { --mh: 15px; }
+.island[data-anchor^="m"]:is([data-state="working"], [data-state="done"]) { --mh: 25px; --mx: calc(50% - var(--mw) / 2); --my: 12px; }
+.island[data-anchor^="m"] :is(.l-working, .l-done) .vaga { width: 1px; height: var(--mh); }
+
+.mascote * { transform-box: view-box; }
+.mascote .pose { transition: transform 420ms cubic-bezier(0.34, 1.45, 0.5, 1); }
+.mascote .corpo { transform-origin: 128px 120px; }
+.mascote .pisca { transform-origin: 128px 92px; }
+.mascote .agua { transform-origin: 128px 179px; }
+.mascote .doc { opacity: 0; transform-origin: 128px 70px; }
+.mascote .e { opacity: 0; transform: scale(1.35); transform-origin: 128px 92px; transition: opacity 180ms ease; }
+.mascote .traco { fill: none; stroke: #1C1916; stroke-width: 4.5; stroke-linecap: round; }
+
+.mascote:is([data-mood="idle"], [data-mood="focus"]) .e-fecha,
+.mascote:is([data-mood="working"], [data-mood="awake"]) .e-abre,
+.mascote:is([data-mood="needs"], [data-mood="notice"]) .e-arreg,
+.mascote[data-mood="done"] .e-ri,
+.mascote[data-mood="error"] .e-x,
+.mascote[data-mood="file"] .e-boca { opacity: 1; }
+
+.mascote[data-mood="idle"] .sol { transform: translateY(16px); }
+.mascote[data-mood="focus"] .sol { transform: translateY(8px); }
+.mascote[data-mood="error"] .sol { transform: translateY(12px); }
+.mascote[data-mood="done"] .sol { transform: translateY(-4px); }
+.mascote:is([data-mood="needs"], [data-mood="notice"], [data-mood="file"]) .sol { transform: translateY(-10px); }
+
+/* parada e foco respiram algumas vezes e param: a ilha fica na tela o dia todo e não deve redesenhar à toa */
+.mascote[data-mood="idle"] .corpo { animation: respira 4s ease-in-out 6; }
+.mascote[data-mood="focus"] .corpo { animation: respira 6s ease-in-out 6; }
+/* trabalhando: o JS troca o olhar (data-look) de tempos em tempos. Entre um gesto e outro nada redesenha,
+   o que um laço infinito não permite: ele gasta CPU o tempo todo. */
+.mascote .olha { transition: transform 300ms var(--ease-out); }
+.mascote[data-mood="working"][data-look="ini"] .olha { transform: translateX(-7px); }
+.mascote[data-mood="working"][data-look="fim"] .olha { transform: translateX(12px); transition: transform 700ms cubic-bezier(0.77, 0, 0.175, 1); }
+.mascote[data-mood="needs"] .corpo { animation: pula 2.2s infinite; }
+.mascote[data-mood="notice"] .corpo { animation: pula 2.2s 3; }
+.mascote[data-mood="done"] .corpo { animation: pula 0.8s 1; }
+.mascote[data-mood="done"] .agua { animation: onda 0.8s 0.3s ease-in-out 1; }
+.mascote[data-mood="error"] .corpo { animation: treme 0.45s ease-in-out 1; }
+.mascote[data-mood="file"] .corpo { animation: engole 1.9s infinite; }
+.mascote[data-mood="file"] .doc { animation: cai 1.9s infinite; }
+@keyframes respira { 50% { transform: translateY(5px); } }
+@keyframes treme { 0%, 100% { transform: none; } 15%, 55% { transform: translateX(-9px); } 35%, 75% { transform: translateX(9px); } }
+@keyframes onda { 0%, 100% { transform: none; } 35% { transform: scaleX(1.4); } 65% { transform: scaleX(0.85); } }
+@keyframes pula {
+  0% { transform: none; animation-timing-function: ease-out; }
+  10% { transform: scale(1.1, 0.84); animation-timing-function: var(--ease-out); }
+  28% { transform: translateY(-22px) scale(0.95, 1.07); animation-timing-function: ease-in; }
+  44% { transform: scale(1.07, 0.9); animation-timing-function: ease-out; }
+  56%, 100% { transform: none; }
+}
+@keyframes cai {
+  0% { transform: translateY(-34px); opacity: 0; }
+  18% { opacity: 1; }
+  62% { transform: translateY(34px); opacity: 1; }
+  76%, 100% { transform: translateY(52px) scale(0.3); opacity: 0; }
+}
+@keyframes engole { 0%, 60%, 88%, 100% { transform: none; } 74% { transform: scale(1.09, 0.86); } }
+/* escondida em reunião ou jogo: nada se mexe */
+body.meeting .mascote * { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+  .mascote, .mascote .pose, .mascote .olha { transition: none !important; }
+  .mascote * { animation: none !important; }
+}
